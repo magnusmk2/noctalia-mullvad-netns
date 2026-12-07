@@ -48,6 +48,7 @@ local cityRelays = {}
 local relayFetched = nil
 local relayError = nil
 local parseJob = nil
+local parseStamp = nil -- relays_fetched seen when the running parse was started
 local treeJob = nil -- incremental tree build for treeSig
 local treeSig = nil
 local treeCountries = nil -- last finished tree (may be stale while a new one builds)
@@ -153,9 +154,10 @@ function onFrameTick(_dt)
   end
 end
 
-local function loadRelays()
+local function loadRelays(stamp)
   readFiles({ RELAYS_PATH }, function(_, contents)
     parseJob = R.beginParse(contents)
+    parseStamp = stamp
     if parseJob.done then
       finishParse()
     else
@@ -203,8 +205,11 @@ local function reload(first, forceRelays)
     end
     loadedOnce = true
     render()
-    if forceRelays or #relays == 0 or (status.relays_fetched ~= nil and status.relays_fetched ~= relayFetched) then
-      loadRelays()
+    local wanted = forceRelays or #relays == 0 or (status.relays_fetched ~= nil and status.relays_fetched ~= relayFetched)
+    -- A parse already running for this stamp is not restarted by a reload.
+    if wanted and not forceRelays and parseJob ~= nil and parseStamp == status.relays_fetched then wanted = false end
+    if wanted then
+      loadRelays(status.relays_fetched)
     end
   end, function() return current == generation end)
 end

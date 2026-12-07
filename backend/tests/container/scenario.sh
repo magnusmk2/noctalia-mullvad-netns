@@ -198,6 +198,9 @@ check "script installed" cmp $SRC/mullvad-netns $BIN
 check "helper installed" cmp $SRC/mullvad-netns-relays.py $HELPER
 check "relays service installed" test -f /etc/systemd/system/mullvad-netns-relays.service
 check "relays timer installed" grep -q 'OnCalendar=daily' /etc/systemd/system/mullvad-netns-relays.timer
+for u in mullvad-netns-status.service mullvad-netns-status.timer mullvad-netns-failed.service; do
+  check "installed unit ${u}" cmp $SRC/$u /etc/systemd/system/$u
+done
 check "timer has randomized delay + persistent" bash -c 'grep -q RandomizedDelaySec /etc/systemd/system/mullvad-netns-relays.timer && grep -q Persistent=true /etc/systemd/system/mullvad-netns-relays.timer'
 check "config created with flags" bash -c 'grep -qx "LAN=192.0.2.0/24" /etc/mullvad-netns.conf && grep -qx "LAN_DNS=192.0.2.53" /etc/mullvad-netns.conf && grep -qx "NOTIFY_USER=alice" /etc/mullvad-netns.conf'
 eq "config mode" 644 "$(mode_of /etc/mullvad-netns.conf)"
@@ -752,6 +755,7 @@ eq "v1 mullvad.active restored byte-identical" "$H_ACTIVE" "$(sha /etc/wireguard
 eq "v1 servers index restored byte-identical" "$H_SERVERS" "$(sha $LIBD/servers)"
 eq "v1 boot unit restored byte-identical" "$H_UNIT" "$(sha /etc/systemd/system/mullvad-netns.service)"
 for f in /etc/systemd/system/mullvad-netns-relays.service /etc/systemd/system/mullvad-netns-relays.timer /etc/mullvad-netns.conf \
+         /etc/systemd/system/mullvad-netns-status.service /etc/systemd/system/mullvad-netns-status.timer /etc/systemd/system/mullvad-netns-failed.service \
          /etc/sudoers.d/mullvad-netns-v2 /etc/wireguard/mullvad-device.conf $LIBD/settings $LIBD/state $LIBD/relays.json $LIBD/relays.tsv; do
   check "removed ${f}" test ! -e "$f"
 done
@@ -795,6 +799,37 @@ rm -f /etc/sudoers.d/zz-pw
 
 bash $SRC/install.sh --uninstall >/dev/null 2>&1; eq "final uninstall exits 0" 0 $?
 eq "script back to v1 again" "$H_BIN" "$(sha $BIN)"
+
+echo "== systemd timers (stub systemctl)"
+SU=/etc/systemd/system
+mkdir -p /run/systemd/system
+printf '#!/bin/sh\necho "$*" >>/tmp/systemctl.log\n' >/usr/local/bin/systemctl; chmod +x /usr/local/bin/systemctl
+sysrun() { : >/tmp/systemctl.log; bash $SRC/install.sh "$@" >/tmp/sys.out 2>&1; }
+sysrun --lan 192.0.2.0/24 --lan-dns 192.0.2.53 --user alice --skip-refresh
+eq "stub systemd install exits 0" 0 $?
+check "status timer enabled on install" grep -qx 'enable --now mullvad-netns-status.timer' /tmp/systemctl.log
+sysrun --uninstall
+eq "stub systemd uninstall exits 0" 0 $?
+check "status timer disabled on uninstall (created by install)" grep -qx 'disable --now mullvad-netns-status.timer' /tmp/systemctl.log
+check "relays timer disabled on uninstall (created by install)" grep -qx 'disable --now mullvad-netns-relays.timer' /tmp/systemctl.log
+for u in mullvad-netns-status.service mullvad-netns-status.timer mullvad-netns-failed.service; do
+  check "removed ${u} (did not exist before)" test ! -e $SU/$u
+done
+for u in mullvad-netns-status.service mullvad-netns-status.timer mullvad-netns-failed.service mullvad-netns-relays.timer; do
+  printf '[Unit]\nDescription=preexisting %s\n' "$u" >$SU/$u
+done
+H_PRE=$(sha $SU/mullvad-netns-status.timer)
+sysrun --lan 192.0.2.0/24 --lan-dns 192.0.2.53 --user alice --skip-refresh
+eq "stub systemd install over existing units exits 0" 0 $?
+sysrun --uninstall
+eq "stub systemd uninstall over existing units exits 0" 0 $?
+check "status timer not disabled when it pre-existed" bash -c '! grep -q "disable.*mullvad-netns-status.timer" /tmp/systemctl.log'
+check "relays timer not disabled when it pre-existed" bash -c '! grep -q "disable.*mullvad-netns-relays.timer" /tmp/systemctl.log'
+eq "pre-existing status timer restored unchanged" "$H_PRE" "$(sha $SU/mullvad-netns-status.timer)"
+check "pre-existing status service restored" grep -q 'preexisting' $SU/mullvad-netns-status.service
+check "pre-existing failed service restored" grep -q 'preexisting' $SU/mullvad-netns-failed.service
+rm -f $SU/mullvad-netns-status.service $SU/mullvad-netns-status.timer $SU/mullvad-netns-failed.service $SU/mullvad-netns-relays.timer
+rm -rf /usr/local/bin/systemctl /run/systemd/system
 
 echo
 echo "RESULT: ${PASS} passed, ${FAIL} failed"
