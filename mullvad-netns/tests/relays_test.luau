@@ -291,5 +291,40 @@ eq("unknown action", R.commandFor("rm", { "-rf" }), nil)
 eq("action injection", R.commandFor("up; id", {}), nil)
 eq("import-key not exposed", R.commandFor("import-key", {}), nil)
 
+-- UI helpers
+do
+  local a = R.argvFor("use", { "nl-ams-wg-001" })
+  eq("argvFor use", a and table.concat(a, " "), B .. " use nl-ams-wg-001")
+  eq("argvFor first token", a and a[1], "sudo")
+  eq("argvFor rejects", R.argvFor("use", { "x; id" }), nil)
+  local p = R.pingArgv("193.1.1.1")
+  eq("pingArgv", p and table.concat(p, " "), "ping -c1 -W1 -n 193.1.1.1")
+  eq("pingArgv bad", R.pingArgv("1.1.1.1; id"), nil)
+  eq("pingArgv range", R.pingArgv("300.1.1.1"), nil)
+  eq("pingArgv flag", R.pingArgv("-f"), nil)
+  eq("firstLine", R.firstLine("  boom\nsecond"), "boom")
+  eq("firstLine empty", R.firstLine(nil), "")
+  eq("limitLines short", R.limitLines("a\nb\n", 5), "a\nb")
+  eq("limitLines cut", R.limitLines("1\n2\n3\n4", 2), "1\n2\n\u{2026} (2 more)")
+  local hosts = { "a-b-wg-1", "a-b-wg-2", "a-b-wg-3" }
+  eq("cycle next", R.cycleHost(hosts, "a-b-wg-1", "next"), "a-b-wg-2")
+  eq("cycle wrap", R.cycleHost(hosts, "a-b-wg-3", "next"), "a-b-wg-1")
+  eq("cycle prev wrap", R.cycleHost(hosts, "a-b-wg-1", "prev"), "a-b-wg-3")
+  eq("cycle unknown next", R.cycleHost(hosts, "zz", "next"), "a-b-wg-1")
+  eq("cycle unknown prev", R.cycleHost(hosts, nil, "prev"), "a-b-wg-3")
+  eq("cycle empty", R.cycleHost({}, nil, "next"), nil)
+  local servers = R.serversOf({ "city:nl-ams", "server:nl-ams-wg-001", "country:se", "server:bad host" })
+  eq("serversOf", table.concat(servers, ","), "nl-ams-wg-001")
+  local job = R.beginParse(lf)
+  local steps = 0
+  while not R.stepParse(job, 5) do steps += 1 end
+  eq("chunked parse count", #job.result.relays, #list.relays)
+  eq("chunked parse skipped", job.result.skipped, list.skipped)
+  eq("chunked parse fetched", job.result.fetched, list.fetched)
+  ok("chunked parse took several steps", steps >= 3)
+  eq("beginParse bad header", R.beginParse("nope\n").result.error, "unsupported header")
+  eq("beginParse empty", R.beginParse("").done, true)
+end
+
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then error("tests failed") end

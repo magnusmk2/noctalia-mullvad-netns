@@ -423,4 +423,109 @@ function M.commandFor(action: string, args: { any }?): string?
   return nil
 end
 
+-- UI helpers (pure)
+
+-- argv for a whitelisted command: commandFor's text split on spaces (all of its
+-- tokens are validated and contain no whitespace), so it can run without a shell.
+function M.argvFor(action: string, args: { any }?): { string }?
+  local cmd = M.commandFor(action, args)
+  if cmd == nil then return nil end
+  local out = {}
+  for word in string.gmatch(cmd, "%S+") do table.insert(out, word) end
+  return out
+end
+
+function M.validIpv4(s: any): boolean
+  if type(s) ~= "string" then return false end
+  local a, b, c, d = string.match(s, "^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
+  if a == nil or b == nil or c == nil or d == nil then return false end
+  for _, part in ipairs({ a, b, c, d }) do
+    local n = tonumber(part)
+    if n == nil or n > 255 or #part > 3 then return false end
+  end
+  return true
+end
+
+function M.pingArgv(ip: any): { string }?
+  if not M.validIpv4(ip) then return nil end
+  return { "ping", "-c1", "-W1", "-n", ip :: string }
+end
+
+function M.firstLine(text: string?): string
+  local line = string.match(text or "", "^%s*([^\r\n]*)") or ""
+  return line
+end
+
+function M.limitLines(text: string?, max: number): string
+  local out = {}
+  local total = 0
+  for _, line in ipairs(lines(text or "")) do
+    total += 1
+    if total <= max then table.insert(out, line) end
+  end
+  while #out > 0 and out[#out] == "" do table.remove(out) end
+  local more = total - max
+  if more > 0 and #out > 0 then table.insert(out, "\u{2026} (" .. more .. " more)") end
+  return table.concat(out, "\n")
+end
+
+-- Next or previous server in a favourites list; wraps, and starts at an end when
+-- the current server is not in the list.
+function M.cycleHost(hosts: { string }, current: string?, dir: string): string?
+  if #hosts == 0 then return nil end
+  local idx = if current then table.find(hosts, current) else nil
+  if idx == nil then
+    return if dir == "next" then hosts[1] else hosts[#hosts]
+  end
+  local n = if dir == "next" then idx % #hosts + 1 else (idx - 2) % #hosts + 1
+  return hosts[n]
+end
+
+function M.serversOf(favourites: { string }): { string }
+  local out = {}
+  for _, k in ipairs(favourites) do
+    local host = string.match(k, "^server:(.+)$")
+    if host and M.validHost(host) then table.insert(out, host) end
+  end
+  return out
+end
+
+-- Incremental parse for hosts with a CPU budget per callback.
+export type ParseJob = { lines: { string }, nextIndex: number, result: RelayList, done: boolean }
+
+function M.beginParse(text: string?): ParseJob
+  local result: RelayList = { fetched = nil, relays = {}, skipped = 0, error = nil }
+  local job: ParseJob = { lines = {}, nextIndex = 2, result = result, done = false }
+  if text == nil or text == "" then
+    result.error = "empty"
+    job.done = true
+    return job
+  end
+  job.lines = lines(text)
+  local fetched = string.match(job.lines[1], "^#v1\tfetched=(%d+)$")
+  if fetched == nil then
+    result.error = "unsupported header"
+    job.done = true
+    return job
+  end
+  result.fetched = tonumber(fetched)
+  return job
+end
+
+-- Parses up to `rows` more lines; returns true when the job is finished.
+function M.stepParse(job: ParseJob, rows: number): boolean
+  if job.done then return true end
+  local last = math.min(#job.lines, job.nextIndex + rows - 1)
+  for i = job.nextIndex, last do
+    local line = job.lines[i]
+    if line ~= "" then
+      local relay = parseRelay(line)
+      if relay then table.insert(job.result.relays, relay) else job.result.skipped += 1 end
+    end
+  end
+  job.nextIndex = last + 1
+  if job.nextIndex > #job.lines then job.done = true end
+  return job.done
+end
+
 return M

@@ -1,12 +1,20 @@
 id = "magnus/mullvad-netns"
-name = "Mullvad namespace"
-version = "1.0.0"
-plugin_api = 9
+name = "Mullvad Namespace"
+version = "2.0.0"
+plugin_api = 43
 author = "magnus"
 license = "MIT"
 icon = "shield"
-description = "Switch the Chrome-only Mullvad server from the bar."
-tags = ["bar", "vpn", "hyprland"]
+description = "Control the Chrome-only Mullvad WireGuard namespace: any relay, favourites, latency, DNS, failover, multihop."
+tags = ["bar", "panel", "network", "privacy"]
+dependencies = ["ping", "sudo"]
+
+[[setting]]
+key = "opaque_background"
+type = "bool"
+label_key = "settings.opaque_background.label"
+description_key = "settings.opaque_background.description"
+default = true
 
 [[widget]]
 id = "status"
@@ -15,7 +23,9 @@ entry = "widget.luau"
 [[panel]]
 id = "picker"
 entry = "panel.luau"
-width = 280
-height = 280
+width = 460
+height = "content"
+max_height = 640
 placement = "attached"
+position = "auto"
 open_near_click = true

@@ -1,0 +1,52 @@
+#v1	fetched=1796600000
+ie-dub-wg-001	ie	Ireland	dub	Dublin	1	1	mullvad	193.1.0.1	0	1	100
+ie-dub-wg-002	ie	Ireland	dub	Dublin	1	0	mullvad	193.1.0.2	0	1	100
+ie-dub-wg-003	ie	Ireland	dub	Dublin	1	0	mullvad	193.1.0.3	1	1	100
+ie-dub-wg-004	ie	Ireland	dub	Dublin	1	0	mullvad	193.1.0.4	0	1	100
+ie-cor-wg-001	ie	Ireland	cor	Cork	1	1	DataPacket	193.1.1.1	0	1	100
+ie-cor-wg-002	ie	Ireland	cor	Cork	1	0	DataPacket	193.1.1.2	0	1	100
+nl-ams-wg-001	nl	Netherlands	ams	Amsterdam	1	1	Blix	193.2.2.1	0	1	100
+nl-ams-wg-002	nl	Netherlands	ams	Amsterdam	1	1	Blix	193.2.2.2	0	1	100
+nl-ams-wg-003	nl	Netherlands	ams	Amsterdam	1	1	Blix	193.2.2.3	1	1	100
+nl-ams-wg-004	nl	Netherlands	ams	Amsterdam	1	0	Blix	193.2.2.4	0	1	100
+nl-ams-wg-005	nl	Netherlands	ams	Amsterdam	0	0	Blix	193.2.2.5	0	1	100
+nl-ams-wg-006	nl	Netherlands	ams	Amsterdam	1	0	Blix	193.2.2.6	1	1	100
+nl-ams-wg-007	nl	Netherlands	ams	Amsterdam	1	0	Blix	193.2.2.7	0	1	100
+nl-ams-wg-008	nl	Netherlands	ams	Amsterdam	0	0	Blix	193.2.2.8	0	1	100
+nl-rtm-wg-001	nl	Netherlands	rtm	Rotterdam	1	0	mullvad	193.2.3.1	0	1	100
+nl-rtm-wg-002	nl	Netherlands	rtm	Rotterdam	1	0	mullvad	193.2.3.2	0	1	100
+nl-rtm-wg-003	nl	Netherlands	rtm	Rotterdam	1	0	mullvad	193.2.3.3	1	1	100
+se-sto-wg-001	se	Sweden	sto	Stockholm	1	1	Creanova	193.3.4.1	0	1	100
+se-sto-wg-002	se	Sweden	sto	Stockholm	1	1	Creanova	193.3.4.2	0	1	100
+se-sto-wg-003	se	Sweden	sto	Stockholm	1	0	Creanova	193.3.4.3	1	1	100
+se-sto-wg-004	se	Sweden	sto	Stockholm	1	0	Creanova	193.3.4.4	0	1	100
+se-sto-wg-005	se	Sweden	sto	Stockholm	1	0	Creanova	193.3.4.5	0	1	100
+se-sto-wg-006	se	Sweden	sto	Stockholm	0	0	Creanova	193.3.4.6	1	1	100
+se-got-wg-001	se	Sweden	got	Gothenburg	1	0	31173	193.3.5.1	0	1	100
+se-got-wg-002	se	Sweden	got	Gothenburg	1	0	31173	193.3.5.2	0	1	100
+se-got-wg-003	se	Sweden	got	Gothenburg	1	0	31173	193.3.5.3	1	1	100
+de-fra-wg-001	de	Germany	fra	Frankfurt	1	1	M247	193.4.6.1	0	1	100
+de-fra-wg-002	de	Germany	fra	Frankfurt	1	1	M247	193.4.6.2	0	1	100
+de-fra-wg-003	de	Germany	fra	Frankfurt	1	1	M247	193.4.6.3	1	1	100
+de-fra-wg-004	de	Germany	fra	Frankfurt	1	1	M247	193.4.6.4	0	1	100
+de-fra-wg-005	de	Germany	fra	Frankfurt	1	0	M247	193.4.6.5	0	1	100
+de-fra-wg-006	de	Germany	fra	Frankfurt	1	0	M247	193.4.6.6	1	1	100
+de-fra-wg-007	de	Germany	fra	Frankfurt	1	0	M247	193.4.6.7	0	1	100
+de-fra-wg-008	de	Germany	fra	Frankfurt	1	0	M247	193.4.6.8	0	1	100
+de-fra-wg-009	de	Germany	fra	Frankfurt	1	0	M247	193.4.6.9	1	1	100
+de-fra-wg-010	de	Germany	fra	Frankfurt	0	0	M247	193.4.6.10	0	1	100
+de-ber-wg-001	de	Germany	ber	Berlin	1	0	xtom	193.4.7.1	0	1	100
+de-ber-wg-002	de	Germany	ber	Berlin	1	0	xtom	193.4.7.2	0	1	100
+de-ber-wg-003	de	Germany	ber	Berlin	1	0	xtom	193.4.7.3	1	1	100
+de-ber-wg-004	de	Germany	ber	Berlin	1	0	xtom	193.4.7.4	0	1	100
+us-nyc-wg-001	us	USA	nyc	New York	1	1	DataPacket	193.5.8.1	0	1	100
+us-nyc-wg-002	us	USA	nyc	New York	1	1	DataPacket	193.5.8.2	0	1	100
+us-nyc-wg-003	us	USA	nyc	New York	1	0	DataPacket	193.5.8.3	1	1	100
+us-nyc-wg-004	us	USA	nyc	New York	1	0	DataPacket	193.5.8.4	0	1	100
+us-nyc-wg-005	us	USA	nyc	New York	1	0	DataPacket	193.5.8.5	0	1	100
+us-nyc-wg-006	us	USA	nyc	New York	0	0	DataPacket	193.5.8.6	1	1	100
+us-lax-wg-001	us	USA	lax	Los Angeles	1	0	M247	193.5.9.1	0	1	100
+us-lax-wg-002	us	USA	lax	Los Angeles	1	0	M247	193.5.9.2	0	1	100
+us-lax-wg-003	us	USA	lax	Los Angeles	1	0	M247	193.5.9.3	1	1	100
+us-lax-wg-004	us	USA	lax	Los Angeles	1	0	M247	193.5.9.4	0	1	100
+us-lax-wg-005	us	USA	lax	Los Angeles	0	0	M247	193.5.9.5	0	1	100
