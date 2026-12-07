@@ -513,7 +513,10 @@ local function cityRow(country, city, open)
   local loc = country.code .. "-" .. city.code
   local currentCity = false
   for _, r in ipairs(city.relays) do
-    if isCurrentServer(r.hostname) then currentCity = true break end
+    if isCurrentServer(r.hostname) then
+      currentCity = true
+      break
+    end
   end
   local fastest = R.fastest(city.relays, latency, now())
   local pinging = cityPinging[loc] ~= nil

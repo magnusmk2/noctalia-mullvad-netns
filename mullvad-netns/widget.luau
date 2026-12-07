@@ -16,7 +16,6 @@ local status = R.parseStatus(nil)
 local window = R.parseWindow(nil)
 local favouriteHosts = {}
 local byHost = {}
-local relaysFetched = nil
 local relaysTried = false
 local triedStamp = nil
 local relayLoading = false
@@ -80,7 +79,6 @@ local function finishParse()
   if job == nil or job.result.error ~= nil then return end
   byHost = {}
   for _, r in ipairs(job.result.relays) do byHost[r.hostname] = r end
-  relaysFetched = job.result.fetched
   paint()
 end
 

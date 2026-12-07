@@ -5,8 +5,8 @@ plugin_api = 43
 author = "magnus"
 license = "MIT"
 icon = "shield"
-description = "Switch the Chrome-only Mullvad WireGuard namespace from the bar: pick any relay, favourites, latency, DNS, failover and multihop."
-tags = ["bar", "panel", "vpn", "network"]
+description = "Control the Chrome-only Mullvad WireGuard namespace: any relay, favourites, latency, DNS, failover, multihop."
+tags = ["bar", "panel", "network", "privacy"]
 dependencies = ["ping", "sudo"]
 
 [[setting]]
