@@ -47,6 +47,13 @@ only builds commands from validated relay names, locations and a fixed list of
 settings. `sudo` runs the backend, and `ping` (iputils) must be on `PATH` for
 latency measurements.
 
+## Upgrading from 1.x
+
+After copying the new files over a running 1.x plugin, disable and enable it once
+(`noctalia msg plugins disable magnus/mullvad-netns`, then `... enable ...`), or
+restart Noctalia. Hot reload alone keeps the old panel size and can show raw
+translation keys. Verified in the end-to-end container test.
+
 ## Usage
 
 Add the **Mullvad Namespace** widget (`status`) to a bar.
