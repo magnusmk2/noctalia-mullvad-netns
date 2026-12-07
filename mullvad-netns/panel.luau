@@ -505,12 +505,12 @@ local function serverRow(r, indent)
   if #badges > 0 then sub = sub .. " \u{b7} " .. table.concat(badges, " \u{b7} ") end
   local lat = latencyText(r)
   return ui.row({ key = "srv-" .. r.hostname, align = "center", gap = 4 }, {
-    ui.spacer({ width = indent }),
+    ui.spacer({ width = indent, flexGrow = 0 }),
     ui.column({ gap = 1, flexGrow = 1 }, {
       labelNode((current and "\u{2713} " or "") .. string.upper(r.hostname), 12, current and "primary" or (r.active and "on_surface" or "on_surface_variant"), { fontWeight = current and "bold" or "normal" }),
       labelNode(sub, 10, "on_surface_variant"),
     }),
-    lat and labelNode(lat, 11, "on_surface_variant") or ui.spacer({ width = 0 }),
+    lat and labelNode(lat, 11, "on_surface_variant") or ui.spacer({ width = 0, flexGrow = 0 }),
     starButton("star-srv-" .. r.hostname, "server:" .. r.hostname),
     commandButton("srv-" .. r.hostname, tr("actions.connect_short"), "plug-connected", current and "primary" or "outline",
       function() connectServer(r.hostname) end, r.active and not current),
@@ -529,7 +529,7 @@ local function cityRow(country, city, open)
   local fastest = R.fastest(city.relays, latency, now())
   local pinging = cityPinging[loc] ~= nil
   return ui.row({ key = "city-" .. loc, align = "center", gap = 2 }, {
-    ui.spacer({ width = 14 }),
+    ui.spacer({ width = 14, flexGrow = 0 }),
     ui.button({
       key = "toggle-city-" .. loc,
       text = city.name .. "  \u{b7}  " .. #city.relays,
@@ -918,9 +918,8 @@ render = function()
     headerCard(),
     ui.row({ gap = 4, padding = 4, fill = "surface_container", radius = 8 * radiusScale }, tabButtons),
   }
-  if message ~= nil then
-    table.insert(body, ui.label({ key = "message", text = message.text, fontSize = 11, color = message.error and "error" or "primary", maxLines = 2 }))
-  end
+  -- Always present (blank when idle) so the first status line does not push the list down under the pointer.
+  table.insert(body, ui.label({ key = "message", text = message ~= nil and message.text or "\u{a0}", fontSize = 11, color = message ~= nil and message.error and "error" or "primary", maxLines = 2 }))
   local content = if view == "favourites" then favouritesView() elseif view == "settings" then settingsView() else locationsView()
   for _, node in ipairs(content) do table.insert(body, node) end
 
