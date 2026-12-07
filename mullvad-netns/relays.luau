@@ -327,6 +327,28 @@ function M.stepTree(job: TreeJob, count: number): boolean
   return job.done
 end
 
+-- Put the connected location first: its country at the top of the tree and its
+-- city first inside that country. Returns a new list; the input is not changed.
+function M.pinFirst(countries: { Country }, cc: string?, cityCode: string?): { Country }
+  local out: { Country } = {}
+  local pinned: Country? = nil
+  for _, c in countries do
+    if cc ~= nil and c.code == cc and pinned == nil then
+      local cities: { City } = {}
+      local first: City? = nil
+      for _, city in c.cities do
+        if cityCode ~= nil and city.code == cityCode and first == nil then first = city else table.insert(cities, city) end
+      end
+      if first ~= nil then table.insert(cities, 1, first) end
+      pinned = { code = c.code, name = c.name, count = c.count, activeCount = c.activeCount, cities = cities }
+    else
+      table.insert(out, c)
+    end
+  end
+  if pinned ~= nil then table.insert(out, 1, pinned) end
+  return out
+end
+
 function M.buildTree(relays: { Relay }, filter: Filter?): { Country }
   local job = M.beginTree(relays, filter)
   while not M.stepTree(job, 1000) do end

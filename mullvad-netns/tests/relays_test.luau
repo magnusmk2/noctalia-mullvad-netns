@@ -50,6 +50,24 @@ local provs = R.providers(list.relays)
 eq("providers sorted", table.concat(provs, ","), "31173,Blix,Creanova,DataPacket,M247,mullvad")
 eq("providers empty", #R.providers({}), 0)
 
+-- pinFirst
+do
+  local t = R.buildTree(list.relays, { query = "" })
+  local p = R.pinFirst(t, "se", nil)
+  eq("pin: country moved first", p[1].code, "se")
+  eq("pin: others keep order", p[2].code .. p[3].code, "ienl")
+  eq("pin: input unchanged", t[1].code, "ie")
+  local nlCities = t[2].cities
+  local lastCity = nlCities[#nlCities].code
+  local p2 = R.pinFirst(t, "nl", lastCity)
+  eq("pin: city moved first", p2[1].cities[1].code, lastCity)
+  eq("pin: city count kept", #p2[1].cities, #nlCities)
+  eq("pin: input cities unchanged", t[2].cities[#nlCities].code, lastCity)
+  eq("pin: nil keeps order", R.pinFirst(t, nil, nil)[1].code, "ie")
+  eq("pin: unknown keeps order", R.pinFirst(t, "zz", "x")[1].code, "ie")
+  eq("pin: empty tree", #R.pinFirst({}, "nl", "ams"), 0)
+end
+
 -- buildTree
 local tree = R.buildTree(list.relays, { query = "" })
 eq("countries", #tree, 3)

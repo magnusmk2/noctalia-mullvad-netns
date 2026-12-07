@@ -38,6 +38,10 @@ local opaque = true
 
 -- Data
 local status = R.parseStatus(nil)
+-- Connected location pinned to the top of the tree. Taken once per panel open so
+-- rows never jump under the pointer when you connect from them.
+local pinCc, pinCity = nil, nil
+local pinPending = true
 local settings = {}
 local relays = {}
 local byHost = {}
@@ -52,6 +56,7 @@ local parseStamp = nil -- relays_fetched seen when the running parse was started
 local treeJob = nil -- incremental tree build for treeSig
 local treeSig = nil
 local treeCountries = nil -- last finished tree (may be stale while a new one builds)
+local treeBase = nil -- the same tree before pinning, in natural order
 local relayGen = 0
 local favourites = {}
 local recents = {}
@@ -145,7 +150,8 @@ function onFrameTick(_dt)
     local job = treeJob
     if R.stepTree(job, TREE_ROWS) then
       treeJob = nil
-      treeCountries = job.countries
+      treeBase = job.countries
+      treeCountries = R.pinFirst(treeBase, pinCc, pinCity)
       updateTick()
       render()
     end
@@ -194,6 +200,13 @@ local function reload(first, forceRelays)
   local got = {}
   readFiles(paths, function(index, contents) got[index] = contents end, function()
     status = R.parseStatus(got[1])
+    if pinPending then
+      pinPending = false
+      local up = status.state == "up"
+      pinCc = up and status.country ~= "" and status.country or nil
+      pinCity = up and status.city ~= "" and status.city or nil
+      if treeBase ~= nil then treeCountries = R.pinFirst(treeBase, pinCc, pinCity) end
+    end
     settings = R.parseKeyValue(got[2])
     if settings.dns ~= lastDns then
       lastDns = settings.dns
@@ -977,6 +990,7 @@ function onOpen(context)
   message = nil
   if table.find(VIEWS, context) then view = context end
   favSnap = nil
+  pinPending = true
   render()
   reload(not loadedOnce)
 end
