@@ -55,7 +55,7 @@ function M.validHost(s: any): boolean
 end
 
 function M.validLocation(s: any): boolean
-  return type(s) == "string" and #s <= 32 and (string.match(s, "^[a-z][a-z]$") ~= nil or string.match(s, "^[a-z][a-z]%-[a-z0-9]+$") ~= nil)
+  return type(s) == "string" and #s <= 32 and (string.match(s, "^[a-z][a-z]$") ~= nil or string.match(s, "^[a-z][a-z]%-[a-z0-9]+$") ~= nil and #s >= 5 and #s <= 11)
 end
 
 local function validCity(s: any): boolean
