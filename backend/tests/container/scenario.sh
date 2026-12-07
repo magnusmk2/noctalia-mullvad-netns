@@ -26,6 +26,7 @@ refuse() { # refuse "name" cmd... : must exit non-zero
   local name=$1; shift
   if "$@" >/dev/null 2>&1; then bad "$name (was accepted)"; else ok "$name"; fi
 }
+mono() { local u; read -r u _ </proc/uptime; echo "${u%%.*}"; }
 sha() { sha256sum "$1" | cut -d' ' -f1; }
 st() { awk -F= -v k="$1" '$1 == k { sub(/^[^=]*=/, ""); print; exit }' "$RUND/status"; }
 mode_of() { stat -c %a "$1"; }
@@ -55,7 +56,7 @@ fail_count_tick() { # publish once, then backdate the incident start so the 10 s
   "$BIN" publish
   if [[ -s $RUND/connectivity-failed-count ]]; then
     read -r c _ <"$RUND/connectivity-failed-count"
-    printf '%s %s\n' "$c" "$(( $(date +%s) - 30 ))" >"$RUND/connectivity-failed-count"
+    printf '%s %s\n' "$c" "$(( $(mono) - 30 ))" >"$RUND/connectivity-failed-count"
   fi
 }
 incident() { # three failed probes past the grace period
@@ -65,7 +66,7 @@ incident() { # three failed probes past the grace period
 }
 # /tmp is sticky: root cannot truncate the file notify-send (running as alice) created.
 clear_notify() { rm -f /tmp/notify.log; install -m 666 /dev/null /tmp/notify.log; }
-backdate_ok() { echo $(( $(date +%s) - 400 )) >"$RUND/failover.ok_since"; }
+backdate_ok() { echo $(( $(mono) - 400 )) >"$RUND/failover.ok_since"; }
 deactivate() { # prefix... : mark relays whose hostname starts with a prefix inactive
   python3 -I - "$LIBD/relays.json" "$@" <<'PY'
 import json, sys
@@ -214,6 +215,8 @@ eq "chrome-mullvad untouched" "$H_CHROME" "$(sha /usr/local/bin/chrome-mullvad)"
 eq "spotify unit untouched" "$H_SPOT" "$(sha /etc/systemd/system/mullvad-spotify-relay-host.service)"
 check "boot unit installed from the repo" cmp $SRC/mullvad-netns.service /etc/systemd/system/mullvad-netns.service
 check "boot unit starts on either file" bash -c "grep -qx 'ConditionPathExists=|/etc/wireguard/mullvad-device.conf' /etc/systemd/system/mullvad-netns.service && grep -qx 'ConditionPathExists=|/etc/wireguard/mullvad.conf' /etc/systemd/system/mullvad-netns.service"
+check "unit diff printed before replacing a different unit" grep -q '^    -Description=v1 unit' /tmp/install1.out
+check "unit diff announced" grep -q 'mullvad-netns.service differs from the packaged unit' /tmp/install1.out
 check "manifest lists the replaced v1 unit" bash -c "grep -qP 'replaced\t/etc/systemd/system/mullvad-netns.service$' $LIBD/backup/*/MANIFEST"
 check "manifest backs up v1 mullvad.active" bash -c "grep -qP 'replaced\t/etc/wireguard/mullvad.active$' $LIBD/backup/*/MANIFEST"
 check "manifest backs up v1 servers index" bash -c "grep -qP 'replaced\t$LIBD/servers$' $LIBD/backup/*/MANIFEST"
@@ -241,6 +244,7 @@ bash $SRC/install.sh --skip-refresh >/tmp/install2.out 2>&1
 eq "second install exits 0" 0 $?
 eq "second install made no new backup" "$nbackups" "$(find $LIBD/backup -mindepth 1 -maxdepth 1 -type d | wc -l)"
 check "second install reports unchanged" bash -c "grep -q 'unchanged /usr/local/sbin/mullvad-netns' /tmp/install2.out && ! grep -q 'installed /' /tmp/install2.out"
+check "second install prints no unit diff" bash -c "! grep -q 'differs from the packaged unit' /tmp/install2.out"
 check "second install left sudoers alone" grep -q 'leaving sudoers alone' /tmp/install2.out
 
 echo "== relay list"
@@ -433,12 +437,12 @@ cp /tmp/relays.fixture.json $LIBD/relays.json
 echo "== failover: hourly cap"
 "$BIN" set failover on >/dev/null 2>&1; "$BIN" set failover-scope city >/dev/null 2>&1
 "$BIN" use ie-dub-wg-001 >/dev/null 2>&1
-now=$(date +%s)
+now=$(mono)
 for i in 1 2 3 4 5 6; do echo $((now - 4000 - i)); done >$RUND/failover.hist
 set_curl fail; incident
 eq "stale switches (over an hour old) do not count" ie-dub-wg-002 "$(st name)"
 "$BIN" use ie-dub-wg-001 >/dev/null 2>&1
-now=$(date +%s)
+now=$(mono)
 for i in 1 2 3 4 5 6; do echo $((now - 100 - i)); done >$RUND/failover.hist
 clear_notify
 incident
@@ -449,6 +453,39 @@ incident
 eq "hourly cap: still one notification" 1 "$(grep -c 'gave up' /tmp/notify.log)"
 rm -f $RUND/failover.hist
 set_curl healthy; "$BIN" publish
+
+echo "== failover: timers ignore wall-clock values and corrupt state (N3)"
+"$BIN" use ie-dub-wg-001 >/dev/null 2>&1
+future=$(( $(mono) + 5000 ))
+for i in 1 2 3 4 5 6; do echo $((future + i)); done >$RUND/failover.hist
+echo garbage >>$RUND/failover.hist
+set_curl fail; incident
+eq "future-dated hist entries (clock jump) do not pause failover" ie-dub-wg-002 "$(st name)"
+rm -f $RUND/failover.hist
+set_curl healthy; "$BIN" publish
+set_curl fail; incident
+check "incident is open" test -e $RUND/failover.count
+echo "$future" >$RUND/failover.ok_since
+set_curl healthy; "$BIN" publish
+check "future ok_since does not close the incident" test -e $RUND/failover.count
+eq "future ok_since is restarted" 0 "$(( $(cat $RUND/failover.ok_since) > $(mono) ))"
+echo "not-a-number" >$RUND/failover.ok_since
+"$BIN" publish; eq "corrupt ok_since: publish exits 0" 0 $?
+check "corrupt ok_since is replaced by a number" grep -Eq '^[0-9]+$' $RUND/failover.ok_since
+backdate_ok; "$BIN" publish
+check "stable period still ends the incident" test ! -e $RUND/failover.count
+"$BIN" use ie-dub-wg-001 >/dev/null 2>&1
+rm -f $RUND/connectivity-failed-count
+printf '2 %s\n' "$future" >$RUND/connectivity-failed-count
+echo 0 >$RUND/wait_from
+set_curl fail; "$BIN" publish
+read -r _ first <$RUND/connectivity-failed-count
+eq "future first-failure time is reset to now" 0 "$(( first > $(mono) ))"
+eq "no switch inside the debounce window" ie-dub-wg-001 "$(st name)"
+echo garbage >$RUND/wait_from; rm -f $RUND/connectivity-failed-count
+"$BIN" publish; eq "corrupt wait_from: publish exits 0" 0 $?
+rm -f $RUND/wait_from; "$BIN" publish; eq "missing wait_from: publish exits 0" 0 $?
+set_curl healthy; "$BIN" publish; backdate_ok; "$BIN" publish
 
 echo "== failover: flapping probe sequence"
 "$BIN" use ie-dub-wg-001 >/dev/null 2>&1
@@ -491,6 +528,30 @@ incident
 eq "gateway answers (endpoint does not): failure counts and fails over" ie-dub-wg-002 "$(st name)"
 printf 'up\n' >/tmp/ping.mode
 set_curl healthy; "$BIN" publish
+
+echo "== failover: uplink-down that persists with a default route (N1)"
+"$BIN" use ie-dub-wg-001 >/dev/null 2>&1
+clear_notify
+set_curl fail
+printf 'down\n' >/tmp/ping.mode
+incident
+check "uplink-down starts a timer" grep -Eq '^[0-9]+$' $RUND/uplink.down
+check "fresh uplink-down (default route present): still not counted" test ! -e $RUND/connectivity-failed-count
+eq "fresh uplink-down: no switch" ie-dub-wg-001 "$(st name)"
+echo $(( $(mono) - 500 )) >$RUND/uplink.down
+ip route del default
+incident
+eq "no default route: never believed to be a tunnel fault" ie-dub-wg-001 "$(st name)"
+eq "no default route, long down: note stays" uplink-down "$(st failover_note)"
+check "no default route, long down: not counted" test ! -e $RUND/connectivity-failed-count
+ip route add default via 192.0.2.1 dev lan0
+echo $(( $(mono) - 130 )) >$RUND/uplink.down
+incident
+eq "uplink-down for over 2 minutes with a default route: failures count again" ie-dub-wg-002 "$(st name)"
+check "connectivity alarm is raised again" grep -q 'connectivity check failed' /tmp/notify.log
+printf 'up\n' >/tmp/ping.mode
+set_curl healthy; "$BIN" publish
+check "healthy probe clears the uplink-down timer" test ! -e $RUND/uplink.down
 "$BIN" set failover off >/dev/null 2>&1
 cp /tmp/relays.fixture.json $LIBD/relays.json
 
@@ -633,6 +694,20 @@ eq "saved relay committed after success" ie-dub-wg-002 "$(cat /etc/wireguard/mul
 expect_peer "use from down" ie-dub-wg-002
 "$BIN" down >/dev/null 2>&1
 
+echo "== go() does not save the relay when a later step fails (N2)"
+cat >/usr/local/bin/nft <<'E'
+#!/bin/bash
+if [[ -e /tmp/nft.fail && $1 == -f && $(ip netns identify $$ 2>/dev/null) == mullvad ]]; then exit 1; fi
+exec /usr/bin/nft "$@"
+E
+chmod +x /usr/local/bin/nft
+set_saved ie-dub-wg-001
+touch /tmp/nft.fail
+refuse "use fails when the namespace firewall step fails" "$BIN" use ie-dub-wg-002
+eq "saved relay unchanged after a failure past apply_peer" ie-dub-wg-001 "$(cat /etc/wireguard/mullvad.active)"
+check "no namespace left after the failure" bash -c '! ip netns list | grep -q mullvad'
+rm -f /tmp/nft.fail /usr/local/bin/nft
+
 echo "== list"
 "$BIN" list >/tmp/list.out 2>&1; eq "list exits 0" 0 $?
 eq "list prints the active relays of relays.tsv" "$(awk -F'\t' 'NR > 1 && $6 == "1" { n++ } END { print n }' $LIBD/relays.tsv)" "$(wc -l </tmp/list.out)"
@@ -710,6 +785,14 @@ bash $SRC/install.sh --lan 192.0.2.0/24 --lan-dns 192.0.2.53 --user alice --skip
 eq "install with existing rule exits 0" 0 $?
 check "no second sudoers file written" test ! -e /etc/sudoers.d/mullvad-netns-v2
 eq "existing sudoers file untouched" "$H_MINE" "$(sha /etc/sudoers.d/mine)"
+echo "== sudoers: a later PASSWD rule overrides an earlier NOPASSWD (N5)"
+printf 'alice ALL=(root) PASSWD: /usr/local/sbin/mullvad-netns relays-refresh\n' >/etc/sudoers.d/zz-pw; chmod 440 /etc/sudoers.d/zz-pw
+bash $SRC/install.sh --skip-refresh >/tmp/install_pw.out 2>&1
+eq "install with an overriding PASSWD rule exits 0" 0 $?
+check "overridden command is reported as needing a password" grep -q 'cannot run these without a password: relays-refresh' /tmp/install_pw.out
+check "unaffected commands are not reported" bash -c "! grep -q 'without a password:.*multihop' /tmp/install_pw.out"
+rm -f /etc/sudoers.d/zz-pw
+
 bash $SRC/install.sh --uninstall >/dev/null 2>&1; eq "final uninstall exits 0" 0 $?
 eq "script back to v1 again" "$H_BIN" "$(sha $BIN)"
 

@@ -18,7 +18,7 @@ export -n SHELLOPTS BASHOPTS 2>/dev/null || true
 unset http_proxy https_proxy all_proxy no_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY \
   CURL_CA_BUNDLE SSL_CERT_FILE SSL_CERT_DIR CURL_HOME CURL_SSL_BACKEND
 PS4='+ '
-set -euo pipefail
+set -Eeuo pipefail   # -E: the ERR trap in up() also fires for failures inside functions
 umask 077
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
@@ -56,6 +56,7 @@ HOST_RE='^[a-z]{2}-[a-z0-9]+-wg-[0-9a-z-]+$'
 LOC_RE='^[a-z]{2}(-[a-z0-9]{2,8})?$'
 MAX_FAILOVERS=3          # switches per incident
 MAX_PER_HOUR=6           # switches per rolling hour, across incidents
+UPLINK_GRACE=120         # uplink-down with a default route present stops suppressing failure counting after this long
 STABLE_SECS=300          # an incident ends after this long continuously healthy (site conf may override)
 # Every curl: no .curlrc, https only, bounded size. Callers add --max-filesize.
 CURL=(curl -q -4 --proto "=https" --proto-redir "=https")
@@ -540,6 +541,16 @@ probe_mullvad() {
   [[ $ok == 1 ]]
 }
 
+# Seconds of uptime: failover timers use it because it ignores clock steps. State
+# under /run is cleared on reboot, which is also when uptime restarts.
+mono() {
+  local up=
+  read -r up _ </proc/uptime 2>/dev/null || true
+  up=${up%%.*}
+  [[ $up =~ ^[0-9]+$ ]] || up=0
+  printf '%s\n' "$up"
+}
+
 # An incident (the failover.* files) opens at the first failover attempt and
 # ends only after the tunnel has been healthy continuously for STABLE_SECS, or
 # on an explicit user action. A single good probe does not close it, so tried
@@ -556,9 +567,9 @@ incident_clear() {
 incident_probe_ok() {
   incident_open || return 0
   local since now
-  now=$(date +%s)
+  now=$(mono)
   since=$(cat "${RUN}/failover.ok_since" 2>/dev/null || true)
-  if [[ ! $since =~ ^[0-9]+$ ]]; then
+  if [[ ! $since =~ ^[0-9]+$ ]] || (( since > now )); then
     printf '%s\n' "$now" >"${RUN}/failover.ok_since"
     return 0
   fi
@@ -577,10 +588,11 @@ incident_probe_bad() {
 # Switch timestamps for the rolling-hour cap; survives incidents (not reboots).
 hour_count() {
   local now cutoff file=${RUN}/failover.hist
-  now=$(date +%s)
+  now=$(mono)
   cutoff=$((now - 3600))
   [[ -f $file ]] || { echo 0; return 0; }
-  awk -v c="$cutoff" '$1 ~ /^[0-9]+$/ && $1 > c' "$file" >"${file}.tmp" || true
+  # Entries from the future (state from before a reboot) are dropped too.
+  awk -v c="$cutoff" -v n="$now" '$1 ~ /^[0-9]+$/ && $1 > c && $1 <= n' "$file" >"${file}.tmp" || true
   mv -f "${file}.tmp" "$file"
   wc -l <"$file" | tr -d ' '
 }
@@ -598,6 +610,26 @@ uplink_ok() {
   [[ $gw =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] && ping -c1 -W1 -n -- "$gw" >/dev/null 2>&1
 }
 
+# uplink_ok can be wrong in one direction: a gateway that filters ICMP plus a
+# dead relay looks like a dead uplink forever. So "down" only suppresses failure
+# counting for UPLINK_GRACE seconds while a default route exists (a missing
+# default route always suppresses). uplink.down holds the uptime it began at.
+uplink_down_mark() {
+  local since
+  since=$(cat "${RUN}/uplink.down" 2>/dev/null || true)
+  if [[ ! $since =~ ^[0-9]+$ ]] || (( since > $(mono) )); then
+    mono >"${RUN}/uplink.down"
+  fi
+}
+
+uplink_down_expired() {
+  local since
+  ip -4 route show default | grep -q . || return 1
+  since=$(cat "${RUN}/uplink.down" 2>/dev/null || true)
+  [[ $since =~ ^[0-9]+$ ]] || return 1
+  (( $(mono) - since >= UPLINK_GRACE ))
+}
+
 failover_note() {
   if [[ $# -gt 0 ]]; then
     printf '%s\n' "$1" >"${RUN}/failover.note"
@@ -611,7 +643,7 @@ switch_to() {
   local host=$1 mode=$2 entry=${3:-}
   apply_peer "$host" "$mode" "$entry" || return 1
   commit_active "$host" "$mode" "$entry"
-  date +%s >"$RUN/wait_from"
+  mono >"$RUN/wait_from"
 }
 
 # Called after the 3-failure debounce. Returns 0 if it switched relays.
@@ -662,7 +694,7 @@ maybe_failover() {
   count=$((count + 1))
   printf '%s\n' "$count" >"${RUN}/failover.count"
   if switch_to "$next" single ""; then
-    date +%s >>"${RUN}/failover.hist"
+    mono >>"${RUN}/failover.hist"
     failover_note "switched:${from}:${next}:$(date +%s)"
     log "failover ${count}/${MAX_FAILOVERS}: ${from} -> ${next}"
     notify_user failover normal "Mullvad switched relay" "${from} stopped passing traffic. Now using ${next} (switch ${count} of ${MAX_FAILOVERS})."
@@ -683,12 +715,12 @@ count_failure() {
     failure_count=0
     first_failure=0
   fi
-  if (( failure_count == 0 )); then
-    first_failure=$(date +%s)
+  if (( failure_count == 0 || first_failure > $(mono) )); then
+    first_failure=$(mono)
   fi
   failure_count=$((failure_count + 1))
   printf '%s %s\n' "$failure_count" "$first_failure" >"$file"
-  if (( failure_count >= 3 && $(date +%s) - first_failure >= 10 )); then
+  if (( failure_count >= 3 && $(mono) - first_failure >= 10 )); then
     notify_user connectivity-failed critical "Mullvad connectivity check failed" "Chrome's VPN namespace failed three consecutive checks, five seconds apart. The bar will update when connectivity returns. See journalctl -t mullvad-netns."
     if maybe_failover; then
       rm -f "$file"
@@ -699,8 +731,8 @@ count_failure() {
 }
 
 write_status() {
-  local name state age label hs now netns healthy reason wait_from notification_failures
-  local mode entry country city exit_ip rel_fetched
+  local name state age label hs now netns healthy reason wait_from notification_failures uplink
+  local mode entry country city exit_ip rel_fetched mnow
   ensure_run
   load_settings
   load_active
@@ -721,10 +753,12 @@ write_status() {
       age=$((now - hs))
     fi
     wait_from=$(cat "$RUN/wait_from" 2>/dev/null || echo 0)
+    [[ $wait_from =~ ^[0-9]+$ ]] || wait_from=0
+    mnow=$(mono)
     if probe_mullvad; then
       healthy=yes
       reason=ok
-    elif (( now - wait_from < 45 )); then
+    elif (( wait_from <= mnow && mnow - wait_from < 45 )); then
       healthy=waiting
       reason=checking-connectivity
     else
@@ -751,21 +785,31 @@ write_status() {
       incident_probe_bad
       # A dead host uplink is not the tunnel's fault: do not count it, do not
       # switch relays, say so in the status note.
-      if ! uplink_ok; then
+      if uplink_ok; then
+        uplink=up
+      else
+        uplink=down
+        uplink_down_mark
+        if uplink_down_expired; then uplink=expired; fi
+      fi
+      if [[ $uplink == down ]]; then
         rm -f "$notification_failures"
-        : >"${RUN}/uplink.down"
         failover_note "uplink-down"
-      elif [[ -e ${RUN}/uplink.down ]]; then
+      elif [[ $uplink == up && -e ${RUN}/uplink.down ]]; then
         # Uplink just came back: give the tunnel its grace period again.
         rm -f "$notification_failures" "${RUN}/uplink.down"
         if [[ $(failover_note) == uplink-down ]]; then rm -f "${RUN}/failover.note"; fi
-        date +%s >"$RUN/wait_from"
+        mono >"$RUN/wait_from"
         healthy=waiting
         reason=checking-connectivity
-      elif count_failure "$notification_failures"; then
-        healthy=waiting
-        reason=checking-connectivity
-        PROBE_IP=
+      else
+        # Uplink up, or "down" for so long that it is no longer believed.
+        if [[ $uplink == expired && $(failover_note) == uplink-down ]]; then rm -f "${RUN}/failover.note"; fi
+        if count_failure "$notification_failures"; then
+          healthy=waiting
+          reason=checking-connectivity
+          PROBE_IP=
+        fi
       fi
       ;;
   esac
@@ -865,7 +909,6 @@ up() {
   ip link add "$WG_IF" type wireguard
   ip link set "$WG_IF" netns "$NS"
   apply_peer "$ACTIVE" "$MODE" "$ENTRY"
-  if (( EXPLICIT || SUBST )); then commit_active "$ACTIVE" "$MODE" "$ENTRY"; fi
   ip -n "$NS" link set "$WG_IF" up
 
   install_ns_firewall
@@ -874,9 +917,10 @@ up() {
     ip -n "$NS" -6 route add default dev "$WG_IF"
   fi
   ip -n "$NS" route add "$LAN" via "${VETH_HOST_IP%/*}"
-  date +%s >"$RUN/wait_from"
+  mono >"$RUN/wait_from"
   incident_clear
   rm -f "${RUN}/failover.note"
+  if (( EXPLICIT || SUBST )); then commit_active "$ACTIVE" "$MODE" "$ENTRY"; fi
   trap - ERR
 
   write_status

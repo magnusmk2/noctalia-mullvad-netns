@@ -56,6 +56,7 @@ def main() -> None:
     files = [
         path for path in ROOT.rglob("*")
         if path.is_file() and ".git" not in path.parts and "dist" not in path.relative_to(ROOT).parts
+        and "__pycache__" not in path.relative_to(ROOT).parts  # untracked bytecode from local test runs
     ]
     for path in required:
         if not path.is_file():
