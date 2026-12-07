@@ -20,6 +20,15 @@ noctalia msg panel-toggle magnus/mullvad-netns:picker
 Pass `locations`, `favourites` or `settings` as a second argument to open a
 specific view.
 
+## Plugin API level
+
+`plugin_api = 43` because the panel uses the `surface_container` colour role,
+which the official validator accepts only from API 43. Other features used
+(`ui.scroll`, `ui.select`, `ui.input`, `ui.toggle`, `noctalia.readFileAsync`,
+`noctalia.runAsync`, `noctalia.pluginDataDir`, `panel.setNeedsFrameTick`) were
+not checked individually against the API 32 boundary; since 43 is required
+anyway, they do not lower it.
+
 ## Requirements
 
 This plugin is only the front end. The backend must be installed first, from

@@ -243,6 +243,8 @@ ok("validHost non-string", not R.validHost(5))
 ok("validHost nil", not R.validHost(nil))
 for _, s in ipairs({ "nl", "nl-ams", "se-sto2" }) do ok("validLocation " .. s, R.validLocation(s)) end
 for _, s in ipairs({ "NL", "n", "nl-", "nl-ams-wg", "nl ams", "nl;ls", "../nl", "", "nl-ams\n", "nl-AMS" }) do ok("invalid location " .. s, not R.validLocation(s)) end
+for _, s in ipairs({ "nl-a", "nl-abcdefghi", "nl-abcdefgh9" }) do ok("city length bound " .. s, not R.validLocation(s)) end
+for _, s in ipairs({ "nl-ab", "nl-abcdefgh" }) do ok("city length edge " .. s, R.validLocation(s)) end
 
 -- commandFor
 local B = "sudo -n /usr/local/sbin/mullvad-netns"
