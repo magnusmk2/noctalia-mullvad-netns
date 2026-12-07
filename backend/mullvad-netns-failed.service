@@ -1,0 +1,7 @@
+[Unit]
+Description=Notify that the Mullvad Chrome namespace failed to start
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/mullvad-netns notify-failed
+SyslogIdentifier=mullvad-netns

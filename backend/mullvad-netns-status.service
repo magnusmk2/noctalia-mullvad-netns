@@ -1,0 +1,7 @@
+[Unit]
+Description=Refresh Mullvad namespace status for the bar
+After=mullvad-netns.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/mullvad-netns publish

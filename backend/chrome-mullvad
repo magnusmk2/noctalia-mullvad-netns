@@ -1,0 +1,81 @@
+#!/bin/bash
+# Launch Google Chrome inside the Mullvad network namespace.
+# Refuses to start on the normal connection, including when an already
+# running Chrome would just open another window in the non-VPN process.
+set -euo pipefail
+
+NS=mullvad
+PROFILE="${HOME}/.config/google-chrome"
+DIRECT_MARK="google-chrome-direct"
+
+if [[ ${EUID} -ne 0 ]]; then
+  # Use the system sudo explicitly: OpenCode places its own sudo wrapper on
+  # PATH, which has a different environment policy and can reject these vars.
+  exec /usr/bin/sudo --preserve-env=LANG,LC_ALL,LC_MESSAGES,WAYLAND_DISPLAY,DISPLAY,XDG_RUNTIME_DIR,DBUS_SESSION_BUS_ADDRESS,XDG_SESSION_TYPE,XDG_CURRENT_DESKTOP,XDG_SESSION_DESKTOP,XAUTHORITY,GDK_BACKEND,QT_QPA_PLATFORM \
+    /usr/local/bin/chrome-mullvad "$@"
+fi
+
+caller_uid=${SUDO_UID:-}
+caller_user=${SUDO_USER:-}
+[[ -n $caller_uid && -n $caller_user ]] || {
+  echo "chrome-mullvad: run this as your user, not from a root shell" >&2
+  exit 1
+}
+caller_home=$(getent passwd "$caller_user" | cut -d: -f6)
+export HOME="$caller_home"
+export USER="$caller_user"
+export LOGNAME="$caller_user"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/${caller_uid}}"
+PROFILE="${HOME}/.config/google-chrome"
+
+notify() {
+  local urgency=${1:-critical} title=$2 body=$3
+  runuser -u "$caller_user" --preserve-environment -- \
+    notify-send -a "Mullvad" -u "$urgency" "$title" "$body" || true
+}
+
+if ! ip netns list | awk '{print $1}' | grep -qx "$NS"; then
+  logger -t mullvad-netns -p user.warning -- "refused to start Chrome: namespace is down"
+  notify critical "Chrome was not started" "VPN namespace is not running, so Chrome was not started. It will not fall back to your real IP."
+  echo "chrome-mullvad: namespace ${NS} is down" >&2
+  exit 1
+fi
+
+ns_id=$(ip netns exec "$NS" readlink /proc/self/ns/net)
+outside=0
+for pid in $(pgrep -u "$caller_uid" -x chrome || true); do
+  cmd=$(tr '\0' ' ' <"/proc/${pid}/cmdline" 2>/dev/null || true)
+  # Chrome deliberately puts some sandboxed helpers (notably zygotes and
+  # renderers) in their own network namespaces. Only the browser process
+  # determines where a new window's network traffic will go.
+  [[ $cmd == *" --type="* ]] && continue
+  [[ $cmd == *"$DIRECT_MARK"* ]] && continue
+  pid_ns=$(readlink "/proc/${pid}/ns/net" 2>/dev/null || true)
+  [[ $pid_ns == "$ns_id" ]] && continue
+  outside=1
+  break
+done
+if [[ $outside -eq 1 ]]; then
+  logger -t mullvad-netns -p user.warning -- "refused to start Chrome: an existing browser process is outside the namespace"
+  notify critical "Chrome was not started" "Another Chrome browser process is outside the VPN. Quit it first; otherwise this launch could attach to that process and bypass Mullvad."
+  echo "chrome-mullvad: existing browser process is outside the namespace" >&2
+  exit 1
+fi
+
+server=$(awk -F= '$1 == "label" { print $2; exit }' /run/mullvad-netns/status 2>/dev/null || echo Mullvad)
+logger -t mullvad-netns -p user.info -- "starting Chrome inside the Mullvad namespace (${server})"
+
+exec ip netns exec "$NS" runuser -u "$caller_user" --preserve-environment -- \
+  /usr/bin/env LIBVA_DRIVER_NAME=nvidia NVD_BACKEND=direct \
+  /usr/bin/google-chrome-stable \
+  --user-data-dir="$PROFILE" \
+  --class=chrome-mullvad \
+  --no-default-browser-check \
+  --disable-features=DnsOverHttps,WaylandWpColorManagerV1 \
+  --force-webrtc-ip-handling-policy \
+  --webrtc-ip-handling-policy=default_public_interface_only \
+  --use-gl=angle \
+  --use-angle=gl \
+  --enable-features=AcceleratedVideoDecodeLinuxGL,VaapiVideoDecoder,VaapiIgnoreDriverChecks,VaapiOnNvidiaGPUs \
+  --ignore-gpu-blocklist \
+  "$@"

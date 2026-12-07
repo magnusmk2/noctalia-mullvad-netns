@@ -1,0 +1,22 @@
+[Unit]
+Description=Mullvad WireGuard network namespace for Chrome
+Documentation=https://www.wireguard.com/netns/
+After=network-online.target
+Wants=network-online.target
+Wants=mullvad-spotify-relay-host.service mullvad-spotify-relay-ns.service
+ConditionPathExists=/etc/wireguard/mullvad.conf
+StartLimitIntervalSec=180
+StartLimitBurst=8
+OnFailure=mullvad-netns-failed.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/mullvad-netns up
+ExecStop=/usr/local/sbin/mullvad-netns down
+Restart=on-failure
+RestartSec=15s
+SyslogIdentifier=mullvad-netns
+
+[Install]
+WantedBy=multi-user.target

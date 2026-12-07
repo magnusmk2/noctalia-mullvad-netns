@@ -1,0 +1,507 @@
+#!/bin/bash
+# Mullvad WireGuard in its own network namespace.
+#
+# The host default route is never changed. Chrome is launched into this
+# namespace separately. This follows WireGuard's namespace pattern
+# (https://www.wireguard.com/netns/): the interface is created in the root
+# namespace so its UDP socket stays on the real uplink, then moved here.
+# Mullvad's app cannot do include-only split tunneling; they document
+# standalone WireGuard for that case.
+set -euo pipefail
+
+NS=mullvad
+WG_IF=mvpn0
+VETH_HOST=mvpn-h
+VETH_NS=mvpn-n
+VETH_NET=10.200.200.0/30
+VETH_HOST_IP=10.200.200.1/30
+VETH_NS_IP=10.200.200.2/30
+LAN=192.168.1.0/24
+DNS=192.168.1.10
+CONF_DIR=/etc/wireguard/mullvad.d
+CONF=/etc/wireguard/mullvad.conf
+ACTIVE_NAME=/etc/wireguard/mullvad.active
+INDEX=/var/lib/mullvad-netns/servers
+RUN=/run/mullvad-netns
+STATUS=${RUN}/status
+HOST_TABLE="inet mullvad_lan"
+NS_TABLE="inet mullvad_lock"
+
+log() {
+  printf 'mullvad-netns: %s\n' "$*"
+  logger -t mullvad-netns -p user.info -- "$*" || true
+}
+warn() {
+  printf 'mullvad-netns: %s\n' "$*" >&2
+  logger -t mullvad-netns -p user.warning -- "$*" || true
+}
+die() {
+  warn "$*"
+  exit 1
+}
+notify_user() {
+  local key=$1 urgency=$2 title=$3 body=$4
+  local uid bus stamp previous state
+  uid=$(id -u magnus 2>/dev/null || echo 1000)
+  bus=/run/user/${uid}/bus
+  mkdir -p "$RUN"
+  stamp=${RUN}/notification-state
+  previous=$(cat "$stamp" 2>/dev/null || true)
+  if [[ $key == connected ]]; then
+    state=connected
+  else
+    state=problem
+  fi
+  if [[ $previous == "$state" ]]; then
+    return 0
+  fi
+  printf '%s\n' "$state" >"${stamp}.tmp"
+  mv -f "${stamp}.tmp" "$stamp"
+  logger -t mullvad-netns -p user.notice -- "${title}: ${body}" || true
+  if [[ -S $bus ]]; then
+    runuser -u magnus -- env \
+      XDG_RUNTIME_DIR=/run/user/${uid} \
+      DBUS_SESSION_BUS_ADDRESS=unix:path=${bus} \
+      notify-send -a "Mullvad" -u "$urgency" "$title" "$body" || true
+  else
+    warn "no user session bus; notification was only written to the journal"
+  fi
+}
+
+need_root() {
+  [[ ${EUID} -eq 0 ]] || die "must run as root"
+}
+
+lan_if() {
+  ip -4 route show "$LAN" | awk '{
+    for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit }
+  }'
+}
+
+have_ns() {
+  ip netns list | awk '{print $1}' | grep -qx "$NS"
+}
+
+restore_forward() {
+  local prev="${RUN}/ip_forward.prev"
+  if [[ -f "$prev" ]]; then
+    sysctl -qw "net.ipv4.ip_forward=$(<"$prev")" || true
+    rm -f "$prev"
+  fi
+}
+
+cleanup_links() {
+  nft delete table $HOST_TABLE 2>/dev/null || true
+  if have_ns; then
+    ip netns exec "$NS" nft delete table $NS_TABLE 2>/dev/null || true
+    ip -n "$NS" link del "$WG_IF" 2>/dev/null || true
+    ip -n "$NS" link del "$VETH_NS" 2>/dev/null || true
+  fi
+  ip link del "$VETH_HOST" 2>/dev/null || true
+  ip link del "$WG_IF" 2>/dev/null || true
+  if have_ns; then
+    ip netns del "$NS" 2>/dev/null || true
+  fi
+}
+
+enable_forward() {
+  mkdir -p "$RUN"
+  if [[ ! -f ${RUN}/ip_forward.prev ]]; then
+    sysctl -n net.ipv4.ip_forward >"${RUN}/ip_forward.prev"
+  fi
+  sysctl -qw net.ipv4.ip_forward=1
+}
+
+parse_addresses() {
+  awk -F= '
+    $1 ~ /^[[:space:]]*Address[[:space:]]*$/ {
+      n = split($2, parts, ",")
+      for (i = 1; i <= n; i++) {
+        gsub(/[[:space:]]/, "", parts[i])
+        if (parts[i] != "") print parts[i]
+      }
+    }
+  ' "$CONF"
+}
+
+parse_mtu() {
+  local mtu
+  mtu=$(awk -F= '
+    $1 ~ /^[[:space:]]*MTU[[:space:]]*$/ {
+      gsub(/[[:space:]]/, "", $2)
+      print $2
+      exit
+    }
+  ' "$CONF")
+  printf '%s\n' "${mtu:-1380}"
+}
+
+install_host_firewall() {
+  local iface=$1
+  nft -f - <<EOF
+table inet mullvad_lan {
+  chain forward {
+    type filter hook forward priority -10; policy accept;
+    iifname "$VETH_HOST" ip daddr $LAN accept
+    iifname "$VETH_HOST" drop
+    oifname "$VETH_HOST" ct state established,related accept
+    oifname "$VETH_HOST" drop
+  }
+
+  chain postrouting {
+    type nat hook postrouting priority 100; policy accept;
+    iifname "$VETH_HOST" oifname "$iface" ip daddr $LAN masquerade
+  }
+}
+EOF
+}
+
+install_ns_firewall() {
+  ip netns exec "$NS" nft -f - <<EOF
+table inet mullvad_lock {
+  chain output {
+    type filter hook output priority 0; policy drop;
+    ct state established,related accept
+    oifname "lo" accept
+    oifname "$WG_IF" accept
+    oifname "$VETH_NS" ip daddr { $LAN, $VETH_NET } accept
+    reject with icmpx type admin-prohibited
+  }
+}
+EOF
+}
+
+write_resolv() {
+  mkdir -p "/etc/netns/${NS}"
+  printf 'nameserver %s\n' "$DNS" >"/etc/netns/${NS}/resolv.conf"
+  chmod 644 "/etc/netns/${NS}/resolv.conf"
+}
+
+valid_name() {
+  [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || return 1
+  [[ $1 != *..* && $1 != .* && $1 != *.* ]] || return 1
+}
+
+conf_for() {
+  printf '%s/%s.conf\n' "$CONF_DIR" "$1"
+}
+
+short_label() {
+  local name=$1 loc num
+  if [[ -z $name || $name == none ]]; then
+    printf 'off\n'
+    return
+  fi
+  num=${name##*-}
+  loc=${name%%-*}
+  printf '%s-%s\n' "${loc^^}" "$num"
+}
+
+refresh_index() {
+  need_root
+  mkdir -p /var/lib/mullvad-netns "$CONF_DIR"
+  find "$CONF_DIR" -maxdepth 1 -type f -name '*.conf' -printf '%f\n' \
+    | sed 's/\.conf$//' | sort >"$INDEX"
+  chmod 644 "$INDEX"
+}
+
+peer_key() {
+  awk '
+    /^[[:space:]]*PublicKey[[:space:]]*=/ {
+      sub(/^[[:space:]]*PublicKey[[:space:]]*=[[:space:]]*/, "")
+      gsub(/[[:space:]]/, "")
+      print
+      exit
+    }
+  ' "$1"
+}
+
+set_keepalive() {
+  local conf=$1 key
+  key=$(peer_key "$conf")
+  [[ -n $key ]] || return 0
+  if ip netns exec "$NS" wg set "$WG_IF" peer "$key" persistent-keepalive 25; then
+    log "persistent keepalive set to 25s"
+  else
+    warn "could not set persistent keepalive; tunnel left as Mullvad generated it"
+  fi
+}
+
+probe_mullvad() {
+  local response
+  response=$(ip netns exec "$NS" curl -4 --connect-timeout 2 --max-time 4 -fsS \
+    https://am.i.mullvad.net/json 2>/dev/null) || return 1
+  printf '%s\n' "$response" | python3 -c \
+    'import json, sys; sys.exit(0 if json.load(sys.stdin).get("mullvad_exit_ip") is True else 1)' \
+    2>/dev/null
+}
+
+write_status() {
+  local name state age label hs now netns healthy reason wait_from notification_failures
+  mkdir -p "$RUN"
+  chmod 755 "$RUN"
+  name=$(cat "$ACTIVE_NAME" 2>/dev/null || echo none)
+  state=down
+  age=-1
+  netns=none
+  healthy=no
+  reason=down
+  if have_ns; then
+    state=up
+    netns=$(ip netns exec "$NS" readlink /proc/self/ns/net 2>/dev/null || echo none)
+    hs=$(ip netns exec "$NS" wg show "$WG_IF" latest-handshakes 2>/dev/null | awk '{print $2; exit}')
+    now=$(date +%s)
+    if [[ -n ${hs:-} && $hs != 0 ]]; then
+      age=$((now - hs))
+    fi
+    wait_from=$(cat "$RUN/wait_from" 2>/dev/null || echo 0)
+    if probe_mullvad; then
+      healthy=yes
+      reason=ok
+    elif (( now - wait_from < 45 )); then
+      healthy=waiting
+      reason=checking-connectivity
+    else
+      healthy=no
+      reason=connectivity-failed
+    fi
+  fi
+  label=$(short_label "$name")
+  umask 022
+  cat >"$STATUS" <<EOF
+name=$name
+label=$label
+state=$state
+handshake_age=$age
+netns=$netns
+healthy=$healthy
+reason=$reason
+dns=$DNS
+EOF
+  chmod 644 "$STATUS"
+  notification_failures=${RUN}/connectivity-failed-count
+  case $reason in
+    ok)
+      rm -f "$notification_failures"
+      notify_user connected normal "Mullvad connected" "Chrome's VPN tunnel is ready on ${label}. The bar shows the current connection."
+      ;;
+    checking-connectivity)
+      rm -f "$notification_failures"
+      ;;
+    down)
+      rm -f "$notification_failures"
+      notify_user down critical "Mullvad namespace is down" "Chrome will not start through the VPN. The rest of the machine is unchanged. See journalctl -t mullvad-netns."
+      ;;
+    connectivity-failed)
+      local failure_count first_failure
+      failure_count=0
+      first_failure=0
+      if [[ -s $notification_failures ]]; then
+        read -r failure_count first_failure <"$notification_failures" || true
+      fi
+      if [[ ! $failure_count =~ ^[0-9]+$ || ! $first_failure =~ ^[0-9]+$ ]]; then
+        failure_count=0
+        first_failure=0
+      fi
+      if (( failure_count == 0 )); then
+        first_failure=$(date +%s)
+      fi
+      failure_count=$((failure_count + 1))
+      printf '%s %s\n' "$failure_count" "$first_failure" >"$notification_failures"
+      if (( failure_count >= 3 && $(date +%s) - first_failure >= 10 )); then
+        notify_user connectivity-failed critical "Mullvad connectivity check failed" "Chrome's VPN namespace failed three consecutive checks, five seconds apart. The bar will update when connectivity returns. See journalctl -t mullvad-netns."
+      fi
+      ;;
+  esac
+}
+
+activate_name() {
+  local name=$1 conf
+  valid_name "$name" || die "invalid server name: ${name}"
+  conf=$(conf_for "$name")
+  [[ -f $conf ]] || die "no config for ${name}"
+  printf '%s\n' "$name" >"$ACTIVE_NAME"
+  chmod 644 "$ACTIVE_NAME"
+  ln -sfn "$conf" "$CONF"
+}
+
+apply_peer() {
+  local conf=$1
+  mkdir -p "$RUN"
+  chmod 755 "$RUN"
+  wg-quick strip "$conf" >"${RUN}/wg.conf"
+  chmod 600 "${RUN}/wg.conf"
+  ip netns exec "$NS" wg setconf "$WG_IF" "${RUN}/wg.conf"
+  shred -u "${RUN}/wg.conf" 2>/dev/null || rm -f "${RUN}/wg.conf"
+  local addr
+  while IFS= read -r addr; do
+    ip -n "$NS" addr replace "$addr" dev "$WG_IF"
+  done < <(parse_addresses)
+}
+
+up() {
+  need_root
+  [[ -f $CONF ]] || die "missing ${CONF}. Generate it from https://mullvad.net/account/wireguard-config and do not paste the private key into chat."
+  local iface
+  iface=$(lan_if)
+  [[ -n $iface ]] || die "no route to ${LAN}; is ethernet up?"
+
+  cleanup_links
+  enable_forward
+  trap 'cleanup_links || true; restore_forward || true' ERR
+  write_resolv
+
+  ip netns add "$NS"
+  ip -n "$NS" link set lo up
+
+  ip link add "$VETH_HOST" type veth peer name "$VETH_NS"
+  ip link set "$VETH_NS" netns "$NS"
+  ip addr add "$VETH_HOST_IP" dev "$VETH_HOST"
+  ip link set "$VETH_HOST" up
+  ip -n "$NS" addr add "$VETH_NS_IP" dev "$VETH_NS"
+  ip -n "$NS" link set "$VETH_NS" up
+  sysctl -qw "net.ipv4.conf.${VETH_HOST}.forwarding=1"
+  sysctl -qw "net.ipv4.conf.${VETH_HOST}.rp_filter=2"
+  sysctl -qw "net.ipv4.conf.${iface}.forwarding=1"
+
+  install_host_firewall "$iface"
+  if command -v ufw >/dev/null && ufw status | grep -q '^Status: active'; then
+    ufw route allow in on "$VETH_HOST" out on "$iface" to "$LAN" comment mullvad-netns-lan || true
+  fi
+
+  # Birth the WireGuard device in the root namespace so ciphertext uses enp*.
+  ip link add "$WG_IF" type wireguard
+  ip link set "$WG_IF" netns "$NS"
+  mkdir -p "$RUN"
+  chmod 755 "$RUN"
+  wg-quick strip "$CONF" >"${RUN}/wg.conf"
+  chmod 600 "${RUN}/wg.conf"
+  ip netns exec "$NS" wg setconf "$WG_IF" "${RUN}/wg.conf"
+  shred -u "${RUN}/wg.conf" 2>/dev/null || rm -f "${RUN}/wg.conf"
+
+  local addr
+  while IFS= read -r addr; do
+    ip -n "$NS" addr add "$addr" dev "$WG_IF"
+  done < <(parse_addresses)
+  ip -n "$NS" link set "$WG_IF" mtu "$(parse_mtu)" up
+  set_keepalive "$CONF"
+
+  install_ns_firewall
+  ip -n "$NS" route add default dev "$WG_IF"
+  if ip -n "$NS" -6 addr show dev "$WG_IF" | grep -q 'inet6 '; then
+    ip -n "$NS" -6 route add default dev "$WG_IF"
+  fi
+  ip -n "$NS" route add "$LAN" via "${VETH_HOST_IP%/*}"
+  date +%s >"$RUN/wait_from"
+
+  write_status
+  log "namespace ${NS} is up on $(cat "$ACTIVE_NAME" 2>/dev/null || echo unknown). Host default route was not changed."
+  log "LAN ${LAN} is reachable from the namespace via ${iface}. DNS is ${DNS}."
+}
+
+use_server() {
+  need_root
+  local name=$1
+  [[ -n $name ]] || die "usage: mullvad-netns use <server>"
+  activate_name "$name"
+  refresh_index
+  if ! have_ns; then
+    up
+    return
+  fi
+  apply_peer "$(conf_for "$name")"
+  set_keepalive "$(conf_for "$name")"
+  date +%s >"$RUN/wait_from"
+  write_status
+  log "switched to ${name} without leaving the namespace"
+}
+
+cycle() {
+  need_root
+  local dir=${1:-next} cur idx=0 i n
+  local -a names
+  mapfile -t names < <(list_servers)
+  ((${#names[@]})) || die "no servers installed"
+  cur=$(cat "$ACTIVE_NAME" 2>/dev/null || echo "")
+  for i in "${!names[@]}"; do
+    if [[ ${names[$i]} == "$cur" ]]; then
+      idx=$i
+      break
+    fi
+  done
+  n=${#names[@]}
+  if [[ $dir == prev ]]; then
+    idx=$(( (idx + n - 1) % n ))
+  else
+    idx=$(( (idx + 1) % n ))
+  fi
+  use_server "${names[$idx]}"
+}
+
+down() {
+  need_root
+  cleanup_links
+  restore_forward
+  rm -f "$RUN/wait_from"
+  write_status
+  log "namespace ${NS} removed."
+}
+
+list_servers() {
+  if [[ -r $INDEX ]]; then
+    cat "$INDEX"
+    return
+  fi
+  find "$CONF_DIR" -maxdepth 1 -type f -name '*.conf' -printf '%f\n' 2>/dev/null \
+    | sed 's/\.conf$//' | sort
+}
+
+status() {
+  need_root
+  if ! have_ns; then
+    log "namespace ${NS} is down"
+    exit 1
+  fi
+  echo "--- links ---"
+  ip -n "$NS" -br addr
+  echo "--- routes ---"
+  ip -n "$NS" route
+  ip -n "$NS" -6 route
+  echo "--- wireguard ---"
+  ip netns exec "$NS" wg show
+  echo "--- host default ---"
+  ip -4 route show default
+}
+
+check() {
+  need_root
+  have_ns || die "namespace is down"
+  echo "--- host ---"
+  curl -4 --max-time 20 -fsS https://am.i.mullvad.net/json || echo "host check failed"
+  echo
+  echo "--- namespace ---"
+  ip netns exec "$NS" curl -4 --max-time 20 -fsS https://am.i.mullvad.net/json || echo "namespace check failed"
+  echo
+  echo "--- namespace DNS via AdGuard ---"
+  ip netns exec "$NS" dig +time=3 +tries=1 @"$DNS" mullvad.net || echo "AdGuard lookup failed"
+}
+
+usage() {
+  echo "Usage: $0 up|down|status|check|list|refresh|use <server>|cycle [next|prev]" >&2
+  exit 2
+}
+
+cmd=${1:-}
+case "$cmd" in
+  up) up ;;
+  down) down ;;
+  status) status ;;
+  check) check ;;
+  list) list_servers ;;
+  publish) need_root; write_status ;;
+  notify-failed) need_root; notify_user boot-failed critical "Mullvad did not start" "The Chrome tunnel failed after retries. Your normal connection is unchanged. See journalctl -u mullvad-netns.service." ;;
+  refresh) refresh_index ;;
+  use) use_server "${2:-}" ;;
+  cycle) cycle "${2:-next}" ;;
+  *) usage ;;
+esac

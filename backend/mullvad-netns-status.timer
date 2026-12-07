@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh Mullvad namespace status for the bar
+
+[Timer]
+OnBootSec=5
+OnUnitActiveSec=5
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

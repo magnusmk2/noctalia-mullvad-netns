@@ -1,0 +1,14 @@
+[Unit]
+Description=Desktop localhost TCP access for Mullvad Chrome
+Requires=mullvad-netns.service
+BindsTo=mullvad-netns.service
+After=mullvad-netns.service ufw.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/mullvad-localhost up
+ExecStop=/usr/local/sbin/mullvad-localhost down
+
+[Install]
+WantedBy=mullvad-netns.service

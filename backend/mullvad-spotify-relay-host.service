@@ -1,0 +1,14 @@
+[Unit]
+Description=Host-side Spotify OAuth callback relay for Mullvad Chrome
+Requires=mullvad-netns.service
+BindsTo=mullvad-netns.service
+After=mullvad-netns.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/libexec/mullvad-spotify-relay.py --bind 10.200.200.1 --target 127.0.0.1
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=mullvad-netns.service

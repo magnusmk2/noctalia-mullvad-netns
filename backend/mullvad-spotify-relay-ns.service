@@ -1,0 +1,15 @@
+[Unit]
+Description=Namespace-side Spotify OAuth callback relay for Mullvad Chrome
+Requires=mullvad-netns.service
+BindsTo=mullvad-netns.service
+After=mullvad-netns.service
+
+[Service]
+Type=simple
+NetworkNamespacePath=/run/netns/mullvad
+ExecStart=/usr/bin/python3 /usr/local/libexec/mullvad-spotify-relay.py --bind 127.0.0.1 --target 10.200.200.1
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=mullvad-netns.service

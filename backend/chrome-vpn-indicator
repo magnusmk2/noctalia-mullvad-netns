@@ -1,0 +1,173 @@
+#!/bin/bash
+# Tell the bar, the journal, and the focused window whether Chrome is
+# actually inside the Mullvad network namespace. Class names are not trusted.
+set -u
+
+STATUS=/run/mullvad-netns/status
+OUT=${XDG_RUNTIME_DIR}/mullvad-window
+ALERT_STATE=${XDG_RUNTIME_DIR}/mullvad-window-alert-state
+LAST_MODE=""
+
+log() { logger -t chrome-vpn-indicator -p user.info -- "$*" || true; }
+
+notify() {
+  notify-send -a "Mullvad" -u "$1" "$2" "$3" || true
+  log "$2: $3"
+}
+
+border() {
+  local mode=$1
+  [[ $mode == "$LAST_MODE" ]] && return 0
+  LAST_MODE=$mode
+  case $mode in
+    vpn)
+      hyprctl eval 'hl.config({ general = { col = { active_border = { colors = { "rgba(5e81acff)", "rgba(88c0d0ff)" }, angle = 45 } } } })' >/dev/null
+      ;;
+    off)
+      hyprctl eval 'hl.config({ general = { col = { active_border = { colors = { "rgba(bf616aff)", "rgba(d08770ff)" }, angle = 45 } } } })' >/dev/null
+      ;;
+    direct)
+      hyprctl eval 'hl.config({ general = { col = { active_border = { colors = { "rgba(ebcb8bff)", "rgba(d08770ff)" }, angle = 45 } } } })' >/dev/null
+      ;;
+    *)
+      hyprctl eval 'hl.config({ general = { col = { active_border = { colors = { "rgba(82dcccff)", "rgba(007d6fff)" }, angle = 45 } } } })' >/dev/null
+      ;;
+  esac
+}
+
+ns_of() {
+  readlink "/proc/$1/ns/net" 2>/dev/null || echo none
+}
+
+classify() {
+  local pid=$1 vpn_ns=$2 ns cmd exe
+  if [[ $vpn_ns == none || ! -d /proc/$pid ]]; then
+    printf 'unknown\n'
+    return
+  fi
+  ns=$(ns_of "$pid")
+  if [[ $ns == none ]]; then
+    printf 'unknown\n'
+    return
+  fi
+  if [[ $ns == "$vpn_ns" ]]; then
+    printf 'vpn\n'
+    return
+  fi
+  cmd=$(tr '\0' ' ' <"/proc/${pid}/cmdline" 2>/dev/null || true)
+  if [[ $cmd == *google-chrome-direct* || $cmd == *chrome-direct* ]]; then
+    printf 'direct\n'
+    return
+  fi
+  exe=$(readlink "/proc/${pid}/exe" 2>/dev/null || true)
+  if [[ ${exe,,} == *chrome* ]]; then
+    printf 'leak\n'
+  else
+    printf 'unknown\n'
+  fi
+}
+
+write_state() {
+  umask 022
+  cat >"$OUT" <<EOF
+focused=$1
+vpn=$2
+direct=$3
+leaks=$4
+EOF
+}
+
+tick() {
+  local vpn_ns focused_pid focused_class focused vpn=0 direct=0 leaks=0
+  vpn_ns=$(awk -F= '$1 == "netns" { print $2; exit }' "$STATUS" 2>/dev/null || echo none)
+  [[ -n $vpn_ns ]] || vpn_ns=none
+
+  focused_pid=$(hyprctl activewindow -j 2>/dev/null | python3 -c 'import json,sys
+try:
+    print(json.load(sys.stdin).get("pid") or 0)
+except Exception:
+    print(0)' 2>/dev/null || echo 0)
+  focused_class=$(hyprctl activewindow -j 2>/dev/null | python3 -c 'import json,sys
+try:
+    print(json.load(sys.stdin).get("class") or "")
+except Exception:
+    print("")' 2>/dev/null || echo "")
+
+  mapfile -t pids < <(hyprctl clients -j 2>/dev/null | python3 -c 'import json,sys
+try:
+    clients=json.load(sys.stdin)
+except Exception:
+    clients=[]
+seen=set()
+for c in clients:
+    cl=(c.get("class") or "") + (c.get("initialClass") or "")
+    if "chrome" not in cl.lower():
+        continue
+    pid=c.get("pid") or 0
+    if pid and pid not in seen:
+        seen.add(pid)
+        print(pid)' 2>/dev/null || true)
+
+  local pid kind
+  for pid in "${pids[@]:-}"; do
+    [[ -n $pid ]] || continue
+    kind=$(classify "$pid" "$vpn_ns")
+    case $kind in
+      vpn) vpn=$((vpn + 1)) ;;
+      direct) direct=$((direct + 1)) ;;
+      *) leaks=$((leaks + 1)) ;;
+    esac
+  done
+
+  focused=na
+  if [[ $focused_class == *chrome* || $focused_class == *Chrome* ]]; then
+    focused=$(classify "$focused_pid" "$vpn_ns")
+  fi
+
+  write_state "$focused" "$vpn" "$direct" "$leaks"
+
+  case $focused in
+    vpn) border vpn ;;
+    direct) border direct ;;
+    leak) border off ;;
+    *) border normal ;;
+  esac
+
+  local now count last alerted
+  now=$(date +%s)
+  count=0
+  last=0
+  alerted=0
+  if [[ -r $ALERT_STATE ]]; then
+    read -r count last alerted <"$ALERT_STATE" || true
+  fi
+  if [[ ! $count =~ ^[0-9]+$ || ! $last =~ ^[0-9]+$ || ! $alerted =~ ^[01]$ ]]; then
+    count=0
+    last=0
+    alerted=0
+  fi
+  if (( leaks > 0 )); then
+    if (( count == 0 )); then
+      count=1
+      last=$now
+    elif (( now - last >= 5 )); then
+      count=$((count + 1))
+      last=$now
+    fi
+    if (( count >= 3 && alerted == 0 )); then
+      notify critical "Chrome is not on Mullvad" "A Chrome window stayed outside Mullvad for three checks, five seconds apart. Quit it and open Chrome with Super+W. The border stays red until it is gone."
+      alerted=1
+    fi
+  else
+    count=0
+    last=0
+    alerted=0
+  fi
+  printf '%s %s %s\n' "$count" "$last" "$alerted" >"$ALERT_STATE"
+}
+
+log "indicator started"
+while true; do
+  tick || log "tick failed"
+  sleep 1
+done
