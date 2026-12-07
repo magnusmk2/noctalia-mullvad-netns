@@ -294,7 +294,8 @@ do_install() {
   local f existing_user first=1 new_conf=0
   [[ -d $BACKUPS ]] && [[ -n $(find "$BACKUPS" -mindepth 2 -maxdepth 2 -name MANIFEST -print -quit) ]] && first=0
   for f in mullvad-netns mullvad-netns-relays.py mullvad-netns-relays.service \
-           mullvad-netns-relays.timer mullvad-netns.service mullvad-netns.conf.example sudoers.example; do
+           mullvad-netns-relays.timer mullvad-netns.service mullvad-netns-status.service \
+           mullvad-netns-status.timer mullvad-netns-failed.service mullvad-netns.conf.example sudoers.example; do
     [[ -f ${SRC}/${f} ]] || die "missing ${SRC}/${f}"
   done
   bash -n "${SRC}/mullvad-netns" || die "mullvad-netns has a syntax error"
@@ -329,6 +330,12 @@ do_install() {
   place "${SRC}/mullvad-netns" "$BIN" 755
   place "${SRC}/mullvad-netns-relays.service" /etc/systemd/system/mullvad-netns-relays.service 644
   place "${SRC}/mullvad-netns-relays.timer" /etc/systemd/system/mullvad-netns-relays.timer 644
+  show_unit_diff "${SRC}/mullvad-netns-status.service" /etc/systemd/system/mullvad-netns-status.service
+  place "${SRC}/mullvad-netns-status.service" /etc/systemd/system/mullvad-netns-status.service 644
+  show_unit_diff "${SRC}/mullvad-netns-status.timer" /etc/systemd/system/mullvad-netns-status.timer
+  place "${SRC}/mullvad-netns-status.timer" /etc/systemd/system/mullvad-netns-status.timer 644
+  show_unit_diff "${SRC}/mullvad-netns-failed.service" /etc/systemd/system/mullvad-netns-failed.service
+  place "${SRC}/mullvad-netns-failed.service" /etc/systemd/system/mullvad-netns-failed.service 644
 
   # The boot unit now starts when either the device key or the legacy conf exists.
   show_unit_diff "${SRC}/mullvad-netns.service" /etc/systemd/system/mullvad-netns.service
@@ -339,6 +346,7 @@ do_install() {
   if have_systemd; then
     act systemctl daemon-reload
     act systemctl enable --now "$TIMER"
+    act systemctl enable --now mullvad-netns-status.timer
   else
     say "systemd not running; skipping daemon-reload and timer"
   fi
