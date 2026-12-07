@@ -50,7 +50,7 @@ jobs:
       - name: Backend tests
         run: |
           if [ -d backend/tests ]; then
-            python3 -I -m unittest discover backend/tests
+            bash backend/tests/run-unit.sh
           else
             echo "no backend/tests yet; skipping"
           fi
