@@ -388,5 +388,26 @@ do
   __relays.beginParse, __relays.stepParse, __relays.stepTree = origBegin, origStep, origTreeStep
 end
 
+-- A reload (after any action) must not restart a parse in progress for the same relays_fetched stamp.
+do
+  local begins, fired = 0, false
+  local oB, oS = __relays.beginParse, __relays.stepParse
+  __relays.beginParse = function(text) begins += 1; return oB(text) end
+  __relays.stepParse = function(job, n)
+    if not fired then
+      fired = true
+      local b = H.byKey("cmd-down") or H.byKey("cmd-up")
+      if b then b.props.onClick() end
+    end
+    return oS(job, n)
+  end
+  f["/var/lib/mullvad-netns/relays.tsv"] = RELAYS_FULL_TSV
+  panel.close()
+  reopen("locations")
+  check("m5: action during parse fired", fired, true)
+  check("m5: parse not restarted by reload", begins, 1)
+  __relays.beginParse, __relays.stepParse = oB, oS
+end
+
 print(("%d checks, %d failed"):format(count, failures))
 if failures > 0 then error("panel tests failed") end

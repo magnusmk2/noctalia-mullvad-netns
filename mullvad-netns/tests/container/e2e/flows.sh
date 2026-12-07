@@ -29,7 +29,19 @@ row() { # flow effect command...: PASS when the command succeeds (polled for up 
   else FAIL=$((FAIL + 1)); printf 'FAIL | %-34s | %s\n' "$flow" "$effect"; fi
 }
 tab() { case $1 in loc) click 1111 244 1.5 ;; fav) click 1246 244 1.5 ;; set) click 1380 244 1.5 ;; esac; }
-search() { click 1243 317 0.5; "$D/u.sh" wtype -M ctrl a -m ctrl; "$D/u.sh" wtype -k BackSpace; sleep 1; [ -n "$1" ] && type_text "$1"; }
+# settle: wait until the panel stops changing (3 equal crops in a row, 0.3 s apart, at most ~12 s). The tree is
+# rebuilt incrementally after a query change and the old tree stays until the new one is done, so a click made
+# before this returns can hit a stale row.
+settle() {
+  local i prev="" cur n=0
+  for i in $(seq 40); do
+    cur=$("$D/u.sh" sh -c 'grim -g "1010,20 600x680" - | md5sum' 2>/dev/null)
+    if [ -n "$cur" ] && [ "$cur" = "$prev" ]; then n=$((n + 1)); [ $n -ge 2 ] && return 0; else n=0; fi
+    prev=$cur; sleep 0.3
+  done
+  return 1
+}
+search() { click 1243 317 0.5; "$D/u.sh" wtype -M ctrl a -m ctrl; "$D/u.sh" wtype -k BackSpace; sleep 0.5; settle; [ -n "$1" ] && { "$D/u.sh" wtype "$1"; sleep 0.5; settle; }; return 0; }
 panel_open() { click 1425 17 3; }
 
 echo "== setup: welcome dialog, panel"
@@ -81,8 +93,13 @@ search ""
 
 echo "== P4 favourites and recents"
 search "tirana"
-click 1318 555 1.5
+# The connected server's row is taller (disabled Connect button, check mark), so the first row (al-tia-wg-001)
+# sits 25 px lower when it is the connected one. Pick the click position from the status.
+SY=555; [ "$(st name)" = al-tia-wg-001 ] && SY=580
+click 1318 $SY 1.5
+settle
 click 1320 484 1.5
+settle
 FAVF=$(ct sh -c "echo ~tester")/.local/state/noctalia/plugins/data/magnus/mullvad-netns
 row "P4 star" "favourites.txt has server:al-tia-wg-001 and country:al" 'ct grep -q "server:al-tia-wg-001" $FAVF/favourites.txt && ct grep -q "country:al" $FAVF/favourites.txt'
 row "P4 recents" "recents.txt lists the last connections (max 5)" '[ "$(ct sh -c "wc -l < $FAVF/recents.txt")" -ge 3 ] && [ "$(ct sh -c "wc -l < $FAVF/recents.txt")" -le 5 ]'

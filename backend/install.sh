@@ -155,7 +155,14 @@ do_uninstall() {
     return 0
   fi
   if have_systemd; then
-    act systemctl disable --now "$TIMER" || true
+    # Only timers whose unit file this install created: a pre-existing timer
+    # was not enabled by us and stays as it was. Done before the unit files go.
+    local t
+    for t in "$TIMER" mullvad-netns-status.timer; do
+      if grep -qsxF -- "$(printf 'created\t/etc/systemd/system/%s' "$t")" "${manifests[@]}"; then
+        act systemctl disable --now "$t" || true
+      fi
+    done
   fi
   for m in "${manifests[@]}"; do
     dir=$(dirname "$m")
