@@ -298,6 +298,18 @@ check("refused async reads still render tree", H.byKey("country-nl") ~= nil, tru
 check("refused async reads still show header", H.labelContaining("NL-AMS-001") ~= nil, true)
 H.refuseReads = false
 
+-- A spacer grows by default and squeezes the labels beside it (server names were
+-- cut to "IE-DUB-WG-..." in the clicked panel); fixed indents must say flexGrow = 0.
+reopen("locations")
+expandNl()
+check("tree has an expanded server row", H.byKey("srv-nl-ams-wg-001") ~= nil, true)
+check("every spacer has flexGrow = 0", H.find(function(n) return n.kind == "spacer" and n.props.flexGrow ~= 0 end), nil)
+
+-- The status line reserves its row, so the first message cannot shift the list under the pointer.
+reopen("locations")
+check("status line present while idle", H.byKey("message") ~= nil, true)
+check("status line blank while idle", H.byKey("message").props.text, "\u{a0}")
+
 -- Config and settings variants
 H.settings["shell.show_close_buttons"] = false
 H.config.opaque_background = false

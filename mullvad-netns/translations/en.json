@@ -80,7 +80,7 @@
   "settings": {
     "dns": "DNS",
     "failover": "Failover",
-    "failover_on": "Switch to another server when the tunnel stops passing traffic",
+    "failover_on": "Switch when the tunnel fails",
     "scope_city": "Same city",
     "scope_country": "Same country",
     "multihop": "Multihop",
@@ -100,9 +100,9 @@
     }
   },
   "dns": {
-    "adguard": "AdGuard (LAN)",
+    "adguard": "AdGuard",
     "mullvad": "Mullvad",
-    "block": "Mullvad blocking",
+    "block": "Blocking",
     "flag_ads": "Ads",
     "flag_trackers": "Trackers",
     "flag_malware": "Malware",
