@@ -8,7 +8,8 @@ Usage (all subcommands print errors on one stderr line):
 
   merge --v2 FILE --www FILE --out-dir DIR [--now EPOCH] [--min-relays N]
       Validate and merge the v2 feed and the www feed by hostname and write
-      DIR/relays.json and DIR/relays.tsv atomically (mode 644).  Relays that
+      DIR/relays.json and DIR/relays.tsv as a pair (mode 644): both are written to
+      temp files in DIR first, then renamed, json first and tsv last.  Relays that
       fail validation are skipped; the run fails (exit 1, nothing written) on
       structural errors, if more than 5% of relays are invalid, or if fewer
       than N (default 50) relays remain.
@@ -22,9 +23,15 @@ Usage (all subcommands print errors on one stderr line):
       Print the wg setconf [Peer] section.  HOST must be active.  With --exit
       (multihop) HOST is the entry relay, EXIT must be active, have a
       multihop_port and differ from HOST.
-  pick --relays FILE LOCATION [--exclude H,H] [--seed N]
-      LOCATION is "cc" or "cc-city".  Weighted random active relay hostname;
-      exit 3 if none.
+  pick --relays FILE LOCATION [--exclude H,H] [--seed N] [--multihop]
+      LOCATION is "cc" or "cc-city".  Weighted random active relay hostname
+      (with --multihop only relays that have a multihop port); exit 3 if none.
+  substitute --relays FILE HOST [--exclude H,H] [--multihop] [--seed N]
+      Boot-time replacement for a saved relay.  Prints "HOST self" when HOST is
+      active (and multihop-capable with --multihop), else "NEW city" (weighted
+      pick in HOST's city), else "NEW country" (same country, from the hostname
+      prefix; HOST need not be in the list).  Never leaves the country.  Exit 3
+      if nothing qualifies.
   failover-pick --relays FILE --current H --scope city|country [--exclude H,H]
       Next active relay in the current city (hostname order after the current
       one, wrapping), then, for scope=country, in the same country.  Exit 3
@@ -73,7 +80,10 @@ def clean(value, limit=80):
 def as_ipv4(value):
     if not isinstance(value, str):
         raise ValueError("ip")
-    return str(ipaddress.IPv4Address(value))
+    addr = ipaddress.IPv4Address(value)
+    if not addr.is_global or addr.is_multicast:
+        raise ValueError("ip not global unicast")
+    return str(addr)
 
 
 def as_port(value):
@@ -171,7 +181,8 @@ def merge(v2, www, now, min_relays):
     return {"version": 1, "fetched": now, "relays": merged}
 
 
-def write_atomic(path, text):
+def write_temp(path, text):
+    """Write TEXT to a fsynced 644 temp file next to PATH; return its name."""
     d = os.path.dirname(path) or "."
     fd, tmp = tempfile.mkstemp(dir=d, prefix=".relays.")
     try:
@@ -180,13 +191,33 @@ def write_atomic(path, text):
             fh.flush()
             os.fsync(fh.fileno())
         os.chmod(tmp, 0o644)
-        os.replace(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)
         except OSError:
             pass
         raise
+    return tmp
+
+
+def write_pair(items):
+    """Replace several files as a set: every temp is complete before the first
+    rename, and the renames run in the given order (put the file readers key
+    off last)."""
+    temps = []
+    try:
+        for path, text in items:
+            temps.append((write_temp(path, text), path))
+        while temps:
+            tmp, path = temps[0]
+            os.replace(tmp, path)
+            temps.pop(0)
+    finally:
+        for tmp, _ in temps:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
 
 
 def to_tsv(doc):
@@ -254,9 +285,10 @@ def cmd_merge(a):
     now = int(a.now) if a.now is not None else int(time.time())
     doc = merge(v2, www, now, a.min_relays)
     os.makedirs(a.out_dir, exist_ok=True)
-    write_atomic(os.path.join(a.out_dir, "relays.json"),
-                 json.dumps(doc, sort_keys=True, indent=0) + "\n")
-    write_atomic(os.path.join(a.out_dir, "relays.tsv"), to_tsv(doc))
+    write_pair([
+        (os.path.join(a.out_dir, "relays.json"), json.dumps(doc, sort_keys=True, indent=0) + "\n"),
+        (os.path.join(a.out_dir, "relays.tsv"), to_tsv(doc)),
+    ])
     print("%d relays" % len(doc["relays"]))
 
 
@@ -287,10 +319,34 @@ def cmd_pick(a):
     cc, _, city = a.location.partition("-")
     ex = excluded(a.exclude)
     cands = [r for r in load_relays(a.relays) if r["active"] and r["hostname"] not in ex
-             and r["country_code"] == cc and (not city or r["city_code"] == city)]
+             and r["country_code"] == cc and (not city or r["city_code"] == city)
+             and (not a.multihop or r["multihop_port"])]
     if not cands:
         raise Fail("no active relay in %s" % a.location, 3)
     print(weighted(cands, random.Random(a.seed))["hostname"])
+
+
+def cmd_substitute(a):
+    if not HOST_RE.match(a.host):
+        raise Fail("invalid hostname", 2)
+    relays = load_relays(a.relays)
+    ex = excluded(a.exclude)
+    rng = random.Random(a.seed)
+
+    def ok(r):
+        return r["active"] and r["hostname"] not in ex and (not a.multihop or r["multihop_port"])
+    me = find(relays, a.host)
+    if me is not None and ok(me):
+        print("%s self" % a.host)
+        return
+    cc, city = a.host.split("-", 2)[:2]
+    others = [r for r in relays if ok(r) and r["hostname"] != a.host and r["country_code"] == cc]
+    for scope, cands in (("city", [r for r in others if r["city_code"] == city]),
+                         ("country", others)):
+        if cands:
+            print("%s %s" % (weighted(cands, rng)["hostname"], scope))
+            return
+    raise Fail("no usable relay for %s in its city or country" % a.host, 3)
 
 
 def cmd_failover_pick(a):
@@ -369,7 +425,11 @@ def build_parser():
     s.add_argument("host"); s.add_argument("--exit"); s.set_defaults(fn=cmd_peer)
     s = sub.add_parser("pick"); rel(s)
     s.add_argument("location"); s.add_argument("--exclude"); s.add_argument("--seed")
+    s.add_argument("--multihop", action="store_true")
     s.set_defaults(fn=cmd_pick)
+    s = sub.add_parser("substitute"); rel(s)
+    s.add_argument("host"); s.add_argument("--exclude"); s.add_argument("--seed")
+    s.add_argument("--multihop", action="store_true"); s.set_defaults(fn=cmd_substitute)
     s = sub.add_parser("failover-pick"); rel(s)
     s.add_argument("--current", required=True)
     s.add_argument("--scope", choices=["city", "country"], required=True)
