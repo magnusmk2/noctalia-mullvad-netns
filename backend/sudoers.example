@@ -1,4 +1,4 @@
-# /etc/sudoers.d/mullvad-netns (installed by install.sh, validated with visudo -cf).
+# /etc/sudoers.d/mullvad-netns-v2 (installed with --sudoers by install.sh, validated with visudo -cf).
 # Lets the desktop user run the backend as root without a password. The script
 # whitelists every subcommand and argument itself. No arguments are listed on
 # purpose: in sudoers that means "any arguments".

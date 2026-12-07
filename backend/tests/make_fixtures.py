@@ -30,7 +30,7 @@ def main():
             n += 1
             host = "%s-%s-wg-%03d" % (cc, cc3, i)
             active = i % 7 != 0          # every 7th relay is inactive
-            ip = "198.51.100.%d" % n if n < 255 else "203.0.113.%d" % (n - 254)
+            ip = "185.65.134.%d" % n  # a global address, as the helper requires
             v2.append({"hostname": host, "location": "%s-%s" % (cc, cc3), "active": active,
                        "owned": i % 3 == 0, "provider": "Example Hosting %d" % (i % 2),
                        "ipv4_addr_in": ip, "ipv6_addr_in": "2001:db8::%x" % n,

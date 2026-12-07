@@ -7,13 +7,22 @@
 #
 # Options: --lan CIDR --lan-dns IP --user NAME   (needed only to create /etc/mullvad-netns.conf)
 #          --restart       restart mullvad-netns.service (drops Chrome's tunnel briefly)
+#          --sudoers       if the user cannot run the new commands without a password,
+#                          write /etc/sudoers.d/mullvad-netns-v2 (visudo-checked); without
+#                          this flag the installer only reports and explains
 #          --skip-refresh  do not download the relay list now
 #          --dry-run       print what would happen, change nothing
 #          --uninstall     undo every recorded install, newest first
 #
 # Every replaced file is copied to /var/lib/mullvad-netns/backup/<timestamp>/
-# with a MANIFEST. Never touched: other sudoers files, chrome-mullvad,
-# chrome-vpn-indicator, the Spotify/dev relay units, mullvad-netns.service.
+# with a MANIFEST, including the v1 state files the new backend later rewrites
+# (mullvad.active, servers), so --uninstall returns v1 to exactly its prior
+# files. mullvad-netns.service is replaced (backed up; never restarted unless
+# --restart). Never touched: other sudoers files, chrome-mullvad,
+# chrome-vpn-indicator, the Spotify/dev relay units.
+unset SHELLOPTS BASHOPTS BASH_ENV ENV CDPATH GLOBIGNORE 2>/dev/null || true
+set +x
+export -n SHELLOPTS BASHOPTS 2>/dev/null || true
 set -euo pipefail
 umask 022
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -23,12 +32,12 @@ SRC=$(dirname "$(readlink -f "$0")")
 LIB=/var/lib/mullvad-netns
 BACKUPS=${LIB}/backup
 SITE_CONF=/etc/mullvad-netns.conf
-SUDOERS=/etc/sudoers.d/mullvad-netns
+SUDOERS=/etc/sudoers.d/mullvad-netns-v2
 DEVICE=/etc/wireguard/mullvad-device.conf
 BIN=/usr/local/sbin/mullvad-netns
 TIMER=mullvad-netns-relays.timer
 
-LAN="" LAN_DNS="" USER_NAME="" RESTART=0 SKIP_REFRESH=0 DRY=0 UNINSTALL=0
+LAN="" LAN_DNS="" USER_NAME="" WRITE_SUDOERS=0 RESTART=0 SKIP_REFRESH=0 DRY=0 UNINSTALL=0
 BDIR=""
 tmp=""
 
@@ -36,7 +45,7 @@ say() { printf 'install: %s\n' "$*"; }
 die() { printf 'install: error: %s\n' "$*" >&2; exit 1; }
 
 usage() {
-  sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -46,6 +55,7 @@ while (($#)); do
     --lan-dns) [[ $# -ge 2 ]] || usage; LAN_DNS=$2; shift 2 ;;
     --user) [[ $# -ge 2 ]] || usage; USER_NAME=$2; shift 2 ;;
     --restart) RESTART=1; shift ;;
+    --sudoers) WRITE_SUDOERS=1; shift ;;
     --skip-refresh) SKIP_REFRESH=1; shift ;;
     --dry-run) DRY=1; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
@@ -181,15 +191,90 @@ do_uninstall() {
 
 # ---- install -----------------------------------------------------------------
 
-user_rule_exists() {
-  command -v sudo >/dev/null || return 1
-  sudo -l -U "$1" 2>/dev/null | grep -E 'NOPASSWD:.*/usr/local/sbin/mullvad-netns([[:space:],]|$)'
+# Does USER have a NOPASSWD rule that covers `mullvad-netns ARGS`? sudo itself
+# decides whether the invocation is permitted (sudo -l -U USER CMD checks that
+# exact command line); it does not print the NOPASSWD tag for it, so that is
+# read from the rule listing by glob-matching the command line.
+invocation_nopasswd() {
+  local user=$1 inv="$BIN $2" line rest pat
+  local -a argv pats
+  read -ra argv <<<"$2"
+  sudo -l -U "$user" "$BIN" "${argv[@]}" >/dev/null 2>&1 || return 1
+  while IFS= read -r line; do
+    [[ $line == *NOPASSWD:* ]] || continue
+    rest=${line#*NOPASSWD:}
+    rest=${rest%%PASSWD:*}
+    IFS=',' read -ra pats <<<"$rest"
+    for pat in "${pats[@]}"; do
+      pat=${pat#"${pat%%[![:space:]]*}"}
+      pat=${pat%"${pat##*[![:space:]]}"}
+      [[ -n $pat ]] || continue
+      [[ $pat == ALL || $pat == "$BIN" ]] && return 0
+      # shellcheck disable=SC2053
+      [[ $inv == $pat ]] && return 0
+    done
+  done < <(sudo -l -U "$user" 2>/dev/null)
+  return 1
+}
+
+sudoers_step() {
+  local inv rules
+  local -a missing=()
+  if [[ -z $USER_NAME ]]; then
+    say "no user known; skipping sudoers (pass --user)"
+    return 0
+  fi
+  if ! command -v sudo >/dev/null; then
+    say "sudo not found; skipping sudoers"
+    return 0
+  fi
+  for inv in "set dns adguard" "relays-refresh" "multihop a b"; do
+    invocation_nopasswd "$USER_NAME" "$inv" || missing+=("$inv")
+  done
+  if ((${#missing[@]} == 0)); then
+    say "sudoers: ${USER_NAME} can already run the new commands without a password; leaving sudoers alone"
+    return 0
+  fi
+  say "sudoers: ${USER_NAME} cannot run these without a password: ${missing[*]}"
+  rules=$(sudo -l -U "$USER_NAME" 2>/dev/null | grep -F "$BIN" || true)
+  if [[ -n $rules ]]; then
+    say "sudoers: existing rules that mention ${BIN}:"
+    while IFS= read -r inv; do say "  ${inv}"; done <<<"$rules"
+  else
+    say "sudoers: no existing rule mentions ${BIN}"
+  fi
+  if ((!WRITE_SUDOERS)); then
+    say "sudoers: not changing anything. Either allow the binary with any arguments:"
+    say "  ${USER_NAME} ALL=(root) NOPASSWD: ${BIN}"
+    say "  or re-run this installer with --sudoers to write ${SUDOERS}"
+    return 0
+  fi
+  command -v visudo >/dev/null || { say "visudo not found; not writing sudoers"; return 0; }
+  sed "s|@USER@|${USER_NAME}|" "${SRC}/sudoers.example" >"${tmp}/sudoers"
+  visudo -cf "${tmp}/sudoers" >/dev/null || die "generated sudoers failed visudo -cf; nothing written"
+  place "${tmp}/sudoers" "$SUDOERS" 440
+  say "sudoers: wrote ${SUDOERS} (rules in /etc/sudoers.d are read in order; a later PASSWD rule for the same command would still win)"
+}
+
+# Back up the v1 files the new backend rewrites later, and record the files it
+# creates, so --uninstall returns v1 to exactly its prior state. Only on the
+# first install (no unrestored manifest): later runs add nothing.
+record_runtime_files() {
+  local f
+  start_backup
+  for f in /etc/wireguard/mullvad.active "${LIB}/servers"; do
+    if [[ -e $f || -L $f ]]; then backup_existing "$f"; else record created "$f"; fi
+  done
+  for f in "$DEVICE" "${LIB}/relays.json" "${LIB}/relays.tsv" "${LIB}/settings" "${LIB}/state"; do
+    if [[ ! -e $f ]]; then record created "$f"; fi
+  done
 }
 
 do_install() {
-  local f existing_user rule
+  local f existing_user first=1 new_conf=0
+  [[ -d $BACKUPS ]] && [[ -n $(find "$BACKUPS" -mindepth 2 -maxdepth 2 -name MANIFEST -print -quit) ]] && first=0
   for f in mullvad-netns mullvad-netns-relays.py mullvad-netns-relays.service \
-           mullvad-netns-relays.timer mullvad-netns.conf.example sudoers.example; do
+           mullvad-netns-relays.timer mullvad-netns.service mullvad-netns.conf.example sudoers.example; do
     [[ -f ${SRC}/${f} ]] || die "missing ${SRC}/${f}"
   done
   bash -n "${SRC}/mullvad-netns" || die "mullvad-netns has a syntax error"
@@ -205,7 +290,7 @@ do_install() {
       || die "${SITE_CONF} does not exist: pass --lan, --lan-dns and --user to create it"
     sed -e "s|^LAN=.*|LAN=${LAN}|" -e "s|^LAN_DNS=.*|LAN_DNS=${LAN_DNS}|" \
         -e "s|^NOTIFY_USER=.*|NOTIFY_USER=${USER_NAME}|" "${SRC}/mullvad-netns.conf.example" >"${tmp}/conf"
-    place "${tmp}/conf" "$SITE_CONF" 644
+    new_conf=1
   else
     say "keeping existing ${SITE_CONF}"
     if [[ -z $USER_NAME ]]; then
@@ -214,25 +299,21 @@ do_install() {
     fi
   fi
 
-  place "${SRC}/mullvad-netns" "$BIN" 755
+  # Before anything is replaced: the running status timer would otherwise start
+  # creating state files as soon as the new script is in place.
+  if ((first && !DRY)); then record_runtime_files; fi
+  if ((new_conf)); then place "${tmp}/conf" "$SITE_CONF" 644; fi
+
+  # The helper first: the new script, once in place, calls it on its next tick.
   place "${SRC}/mullvad-netns-relays.py" /usr/local/libexec/mullvad-netns-relays.py 755
+  place "${SRC}/mullvad-netns" "$BIN" 755
   place "${SRC}/mullvad-netns-relays.service" /etc/systemd/system/mullvad-netns-relays.service 644
   place "${SRC}/mullvad-netns-relays.timer" /etc/systemd/system/mullvad-netns-relays.timer 644
 
-  # sudoers: leave alone when the user already has a NOPASSWD rule for the script.
-  if [[ -z $USER_NAME ]]; then
-    say "no user known; skipping sudoers (pass --user)"
-  elif rule=$(user_rule_exists "$USER_NAME"); then
-    say "sudoers: ${USER_NAME} already has a NOPASSWD rule, leaving sudoers alone:"
-    say "  ${rule//$'\n'/ | }"
-    say "  (it must allow any arguments, or use-location/multihop/set will ask for a password)"
-  elif ! command -v visudo >/dev/null; then
-    say "visudo not found; not writing sudoers"
-  else
-    sed "s|@USER@|${USER_NAME}|" "${SRC}/sudoers.example" >"${tmp}/sudoers"
-    visudo -cf "${tmp}/sudoers" >/dev/null || die "generated sudoers failed visudo -cf; nothing written"
-    place "${tmp}/sudoers" "$SUDOERS" 440
-  fi
+  # The boot unit now starts when either the device key or the legacy conf exists.
+  place "${SRC}/mullvad-netns.service" /etc/systemd/system/mullvad-netns.service 644
+
+  sudoers_step
 
   if have_systemd; then
     act systemctl daemon-reload
@@ -246,17 +327,11 @@ do_install() {
     return 0
   fi
 
-  local had_device=0 had_json=0 had_tsv=0 had_settings=0 had_state=0
+  local had_device=0
   [[ -e $DEVICE ]] && had_device=1
-  [[ -e ${LIB}/relays.json ]] && had_json=1
-  [[ -e ${LIB}/relays.tsv ]] && had_tsv=1
-  [[ -e ${LIB}/settings ]] && had_settings=1
-  [[ -e ${LIB}/state ]] && had_state=1
   if ((!had_device)); then
     if [[ -e /etc/wireguard/mullvad.conf ]]; then
-      if "$BIN" import-key /etc/wireguard/mullvad.conf; then
-        start_backup; record created "$DEVICE"
-      else
+      if ! "$BIN" import-key /etc/wireguard/mullvad.conf; then
         say "warning: import-key failed; run it by hand"
       fi
     else
@@ -268,12 +343,6 @@ do_install() {
   elif ! "$BIN" relays-refresh; then
     say "warning: relay refresh failed (the timer retries daily)"
   fi
-  # Data files the backend created: remove them again on uninstall.
-  if [[ -e ${LIB}/relays.json && $had_json == 0 ]]; then start_backup; record created "${LIB}/relays.json"; fi
-  if [[ -e ${LIB}/relays.tsv && $had_tsv == 0 ]]; then start_backup; record created "${LIB}/relays.tsv"; fi
-  if [[ -e ${LIB}/settings && $had_settings == 0 ]]; then start_backup; record created "${LIB}/settings"; fi
-  if [[ -e ${LIB}/state && $had_state == 0 ]]; then start_backup; record created "${LIB}/state"; fi
-
   if ((RESTART)); then
     if have_systemd; then
       systemctl restart mullvad-netns.service

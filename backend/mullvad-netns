@@ -9,6 +9,15 @@
 # Runs as root, normally through passwordless sudo with arbitrary arguments:
 # every argument is whitelisted below and never reaches eval or an unquoted
 # expansion. Site values come from /etc/mullvad-netns.conf.
+# Do not trust the caller's shell or curl environment (sudo normally scrubs
+# it, but a site may keep variables). SHELLOPTS/BASHOPTS are readonly in bash,
+# so they are un-exported instead of unset; xtrace would print secrets.
+unset SHELLOPTS BASHOPTS BASH_ENV ENV CDPATH GLOBIGNORE 2>/dev/null || true
+set +x
+export -n SHELLOPTS BASHOPTS 2>/dev/null || true
+unset http_proxy https_proxy all_proxy no_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY \
+  CURL_CA_BUNDLE SSL_CERT_FILE SSL_CERT_DIR CURL_HOME CURL_SSL_BACKEND
+PS4='+ '
 set -euo pipefail
 umask 077
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -45,7 +54,11 @@ FEED_V2=https://api.mullvad.net/public/relays/wireguard/v2
 FEED_WWW=https://api.mullvad.net/www/relays/wireguard/
 HOST_RE='^[a-z]{2}-[a-z0-9]+-wg-[0-9a-z-]+$'
 LOC_RE='^[a-z]{2}(-[a-z0-9]{2,8})?$'
-MAX_FAILOVERS=3
+MAX_FAILOVERS=3          # switches per incident
+MAX_PER_HOUR=6           # switches per rolling hour, across incidents
+STABLE_SECS=300          # an incident ends after this long continuously healthy (site conf may override)
+# Every curl: no .curlrc, https only, bounded size. Callers add --max-filesize.
+CURL=(curl -q -4 --proto "=https" --proto-redir "=https")
 
 log() {
   printf 'mullvad-netns: %s\n' "$*"
@@ -74,6 +87,7 @@ load_site_conf() {
   [[ $LAN_DNS =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || die "invalid LAN_DNS in ${SITE_CONF}"
   [[ $NOTIFY_USER =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "invalid NOTIFY_USER in ${SITE_CONF}"
   [[ $NS =~ ^[A-Za-z0-9_-]{1,32}$ ]] || die "invalid NS in ${SITE_CONF}"
+  { [[ $STABLE_SECS =~ ^[0-9]{1,5}$ ]] && (( STABLE_SECS >= 10 )); } || die "invalid STABLE_SECS in ${SITE_CONF}"
   local v
   for v in "$WG_IF" "$VETH_HOST" "$VETH_NS"; do
     [[ $v =~ ^[A-Za-z0-9_-]{1,15}$ ]] || die "invalid interface name in ${SITE_CONF}"
@@ -81,6 +95,13 @@ load_site_conf() {
   for v in "$VETH_NET" "$VETH_HOST_IP" "$VETH_NS_IP"; do
     [[ $v =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]] || die "invalid veth address in ${SITE_CONF}"
   done
+}
+
+# The run directory must stay world-readable (the widget reads status) even
+# though everything else runs under umask 077.
+ensure_run() {
+  mkdir -p "$RUN"
+  chmod 755 "$RUN"
 }
 
 # Write stdin to a world-readable file atomically.
@@ -97,7 +118,7 @@ notify_user() {
   local uid bus stamp previous state
   uid=$(id -u "$NOTIFY_USER" 2>/dev/null || echo 1000)
   bus=/run/user/${uid}/bus
-  mkdir -p "$RUN"
+  ensure_run
   case $key in
     failover*) ;;
     *)
@@ -163,7 +184,7 @@ cleanup_links() {
 }
 
 enable_forward() {
-  mkdir -p "$RUN"
+  ensure_run
   if [[ ! -f ${RUN}/ip_forward.prev ]]; then
     sysctl -n net.ipv4.ip_forward >"${RUN}/ip_forward.prev"
   fi
@@ -343,6 +364,83 @@ resolve_source() {
   fi
 }
 
+# ---- saved-relay substitution (boot / reconnect) ---------------------------
+# A saved relay can go inactive or leave the list. Order: the saved relay, a
+# weighted pick in its city, one in its country (both from the hostname
+# prefix), a legacy config. Never "any active relay": that would silently move
+# the exit to another country, so with nothing usable we die (fail-closed).
+
+SUBST=0
+EXPLICIT=0
+
+# Print "HOST SCOPE" (self|city|country) from the relay list, or fail.
+sub_relay() {
+  local host=$1; shift
+  [[ -f $DEVICE && -f $RELAYS_JSON ]] && valid_host "$host" || return 1
+  python3 -I "$HELPER" substitute --relays "$RELAYS_JSON" "$host" "$@" 2>/dev/null
+}
+
+# Name of a usable legacy config: the mullvad.conf symlink target, else the first one.
+legacy_fallback() {
+  local name
+  if [[ -L $CONF ]]; then
+    name=$(basename "$(readlink "$CONF")" .conf)
+    if valid_name "$name" && [[ -f $(conf_for "$name") ]]; then printf '%s\n' "$name"; return 0; fi
+  fi
+  while IFS= read -r name; do
+    if valid_name "$name" && [[ -f $(conf_for "$name") ]]; then printf '%s\n' "$name"; return 0; fi
+  done < <(list_servers)
+  return 1
+}
+
+# Adjust ACTIVE/MODE/ENTRY to something usable; SUBST=1 when they changed.
+resolve_saved() {
+  local old_exit=$ACTIVE old_entry=$ENTRY res new scope new_entry
+  SUBST=0
+  if [[ $MODE == multihop ]]; then
+    [[ -f $DEVICE ]] || die "multihop needs ${DEVICE}"
+    res=$(sub_relay "$ENTRY" --exclude "$ACTIVE") \
+      || die "multihop entry ${ENTRY} is unusable and its city and country have no active relay; staying down"
+    new_entry=${res%% *}
+    res=$(sub_relay "$ACTIVE" --multihop --exclude "$new_entry") \
+      || die "multihop exit ${ACTIVE} is unusable and its city and country have no multihop relay; staying down"
+    new=${res%% *}
+    if [[ $new_entry != "$old_entry" || $new != "$old_exit" ]]; then
+      SUBST=1
+      ENTRY=$new_entry
+      ACTIVE=$new
+      substituted "${old_entry} -> ${old_exit}" "${ENTRY} -> ${ACTIVE}" "per leg, same city or country"
+    fi
+    return 0
+  fi
+  if res=$(sub_relay "$ACTIVE"); then
+    new=${res%% *}
+    scope=${res##* }
+    if [[ $scope != self ]]; then
+      SUBST=1
+      ACTIVE=$new
+      substituted "$old_exit" "$new" "same ${scope}"
+    fi
+    return 0
+  fi
+  # Not a usable relay: a saved legacy name still works, else any legacy config.
+  if valid_name "$ACTIVE" && ! valid_host "$ACTIVE" && [[ -f $(conf_for "$ACTIVE") ]]; then
+    return 0
+  fi
+  if new=$(legacy_fallback); then
+    SUBST=1
+    ACTIVE=$new
+    substituted "$old_exit" "$new" "legacy config"
+    return 0
+  fi
+  die "saved relay ${ACTIVE} is inactive or gone, no relay in its city or country is usable and there is no legacy config; staying down"
+}
+
+substituted() { # old new how
+  warn "saved relay $1 is unavailable; using $2 ($3)"
+  notify_user failover-substitute normal "Mullvad relay replaced" "Saved relay $1 is not available. Using $2 ($3)."
+}
+
 label_for() {
   local name=$1 mode=$2 entry=$3 cc city num
   if [[ -z $name || $name == none ]]; then
@@ -367,8 +465,7 @@ apply_peer() {
     warn "multihop needs relays from the relay list"
     return 1
   fi
-  mkdir -p "$RUN"
-  chmod 755 "$RUN"
+  ensure_run
   tmp=$(mktemp "${RUN}/wg.XXXXXX")
   if [[ $src == relay ]]; then
     iface_src=$DEVICE
@@ -436,17 +533,69 @@ probe_mullvad() {
   PROBE_IP=
   PROBE_COUNTRY=
   PROBE_CITY=
-  response=$(ip netns exec "$NS" curl -4 --connect-timeout 2 --max-time 4 -fsS \
+  response=$(ip netns exec "$NS" "${CURL[@]}" --max-filesize 256K --connect-timeout 2 --max-time 4 -fsS \
     https://am.i.mullvad.net/json 2>/dev/null) || return 1
   parsed=$(printf '%s\n' "$response" | python3 -I "$HELPER" probe-parse 2>/dev/null) || return 1
   IFS='|' read -r ok PROBE_IP PROBE_COUNTRY PROBE_CITY <<<"$parsed"
   [[ $ok == 1 ]]
 }
 
-FO_DIR=${RUN}/failover
+# An incident (the failover.* files) opens at the first failover attempt and
+# ends only after the tunnel has been healthy continuously for STABLE_SECS, or
+# on an explicit user action. A single good probe does not close it, so tried
+# relays stay excluded and the per-incident cap holds while a tunnel flaps.
+incident_open() {
+  [[ -e ${RUN}/failover.tried || -e ${RUN}/failover.count || -e ${RUN}/failover.limit ]]
+}
 
 incident_clear() {
-  rm -f "${RUN}/failover.tried" "${RUN}/failover.count" "${RUN}/failover.limit"
+  rm -f "${RUN}/failover.tried" "${RUN}/failover.count" "${RUN}/failover.limit" "${RUN}/failover.ok_since"
+}
+
+# Every healthy probe: close an open incident once it has been stable long enough.
+incident_probe_ok() {
+  incident_open || return 0
+  local since now
+  now=$(date +%s)
+  since=$(cat "${RUN}/failover.ok_since" 2>/dev/null || true)
+  if [[ ! $since =~ ^[0-9]+$ ]]; then
+    printf '%s\n' "$now" >"${RUN}/failover.ok_since"
+    return 0
+  fi
+  if (( now - since >= STABLE_SECS )); then
+    log "failover incident ended: healthy for ${STABLE_SECS}s"
+    incident_clear
+    rm -f "${RUN}/failover.note"
+  fi
+}
+
+# Any unhealthy probe restarts the stability clock.
+incident_probe_bad() {
+  rm -f "${RUN}/failover.ok_since"
+}
+
+# Switch timestamps for the rolling-hour cap; survives incidents (not reboots).
+hour_count() {
+  local now cutoff file=${RUN}/failover.hist
+  now=$(date +%s)
+  cutoff=$((now - 3600))
+  [[ -f $file ]] || { echo 0; return 0; }
+  awk -v c="$cutoff" '$1 ~ /^[0-9]+$/ && $1 > c' "$file" >"${file}.tmp" || true
+  mv -f "${file}.tmp" "$file"
+  wc -l <"$file" | tr -d ' '
+}
+
+# The host's own uplink: a default route, and either the tunnel's endpoint or
+# the gateway answers a ping from the host (outside the namespace).
+uplink_ok() {
+  local gw ep
+  ip -4 route show default | grep -q . || return 1
+  ep=$(ip netns exec "$NS" wg show "$WG_IF" endpoints 2>/dev/null | awk 'NR == 1 { sub(/:[0-9]+$/, "", $2); print $2 }')
+  if [[ $ep =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] && ping -c1 -W1 -n -- "$ep" >/dev/null 2>&1; then
+    return 0
+  fi
+  gw=$(ip -4 route show default | awk '{ for (i = 1; i < NF; i++) if ($i == "via") { print $(i + 1); exit } }')
+  [[ $gw =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] && ping -c1 -W1 -n -- "$gw" >/dev/null 2>&1
 }
 
 failover_note() {
@@ -467,7 +616,7 @@ switch_to() {
 
 # Called after the 3-failure debounce. Returns 0 if it switched relays.
 maybe_failover() {
-  local count next rc from tried
+  local count next rc from tried hour
   load_settings
   [[ $S_FAILOVER == on ]] || return 1
   if [[ $MODE == multihop ]]; then
@@ -483,7 +632,17 @@ maybe_failover() {
       : >"${RUN}/failover.limit"
       failover_note "limit-reached"
       log "failover stopped after ${MAX_FAILOVERS} switches"
-      notify_user failover-limit critical "Mullvad failover gave up" "Switched relays ${MAX_FAILOVERS} times and the tunnel still fails. Automatic failover has stopped until connectivity returns."
+      notify_user failover-limit critical "Mullvad failover gave up" "Switched relays ${MAX_FAILOVERS} times and the tunnel still fails. Automatic failover has stopped until connectivity is stable again."
+    fi
+    return 1
+  fi
+  hour=$(hour_count)
+  if (( hour >= MAX_PER_HOUR )); then
+    if [[ ! -e ${RUN}/failover.limit ]]; then
+      : >"${RUN}/failover.limit"
+      failover_note "hourly-limit"
+      log "failover stopped: ${hour} switches in the last hour (limit ${MAX_PER_HOUR})"
+      notify_user failover-limit critical "Mullvad failover gave up" "Already switched relays ${hour} times in the last hour. Automatic failover is paused."
     fi
     return 1
   fi
@@ -503,6 +662,7 @@ maybe_failover() {
   count=$((count + 1))
   printf '%s\n' "$count" >"${RUN}/failover.count"
   if switch_to "$next" single ""; then
+    date +%s >>"${RUN}/failover.hist"
     failover_note "switched:${from}:${next}:$(date +%s)"
     log "failover ${count}/${MAX_FAILOVERS}: ${from} -> ${next}"
     notify_user failover normal "Mullvad switched relay" "${from} stopped passing traffic. Now using ${next} (switch ${count} of ${MAX_FAILOVERS})."
@@ -512,11 +672,36 @@ maybe_failover() {
   return 1
 }
 
+# Count one failed probe toward the 3-failure debounce; at three (and 10 s) run
+# failover. Returns 0 when it switched relays.
+count_failure() {
+  local file=$1 failure_count=0 first_failure=0
+  if [[ -s $file ]]; then
+    read -r failure_count first_failure <"$file" || true
+  fi
+  if [[ ! $failure_count =~ ^[0-9]+$ || ! $first_failure =~ ^[0-9]+$ ]]; then
+    failure_count=0
+    first_failure=0
+  fi
+  if (( failure_count == 0 )); then
+    first_failure=$(date +%s)
+  fi
+  failure_count=$((failure_count + 1))
+  printf '%s %s\n' "$failure_count" "$first_failure" >"$file"
+  if (( failure_count >= 3 && $(date +%s) - first_failure >= 10 )); then
+    notify_user connectivity-failed critical "Mullvad connectivity check failed" "Chrome's VPN namespace failed three consecutive checks, five seconds apart. The bar will update when connectivity returns. See journalctl -t mullvad-netns."
+    if maybe_failover; then
+      rm -f "$file"
+      return 0
+    fi
+  fi
+  return 1
+}
+
 write_status() {
   local name state age label hs now netns healthy reason wait_from notification_failures
   local mode entry country city exit_ip rel_fetched
-  mkdir -p "$RUN"
-  chmod 755 "$RUN"
+  ensure_run
   load_settings
   load_active
   state=down
@@ -550,40 +735,37 @@ write_status() {
   notification_failures=${RUN}/connectivity-failed-count
   case $reason in
     ok)
-      rm -f "$notification_failures"
-      incident_clear
+      rm -f "$notification_failures" "${RUN}/uplink.down"
+      if [[ $(failover_note) == uplink-down ]]; then rm -f "${RUN}/failover.note"; fi
+      incident_probe_ok
       ;;
     checking-connectivity)
       rm -f "$notification_failures"
+      incident_probe_bad
       ;;
     down)
       rm -f "$notification_failures"
       incident_clear
       ;;
     connectivity-failed)
-      local failure_count first_failure
-      failure_count=0
-      first_failure=0
-      if [[ -s $notification_failures ]]; then
-        read -r failure_count first_failure <"$notification_failures" || true
-      fi
-      if [[ ! $failure_count =~ ^[0-9]+$ || ! $first_failure =~ ^[0-9]+$ ]]; then
-        failure_count=0
-        first_failure=0
-      fi
-      if (( failure_count == 0 )); then
-        first_failure=$(date +%s)
-      fi
-      failure_count=$((failure_count + 1))
-      printf '%s %s\n' "$failure_count" "$first_failure" >"$notification_failures"
-      if (( failure_count >= 3 && $(date +%s) - first_failure >= 10 )); then
-        notify_user connectivity-failed critical "Mullvad connectivity check failed" "Chrome's VPN namespace failed three consecutive checks, five seconds apart. The bar will update when connectivity returns. See journalctl -t mullvad-netns."
-        if maybe_failover; then
-          rm -f "$notification_failures"
-          healthy=waiting
-          reason=checking-connectivity
-          PROBE_IP=
-        fi
+      incident_probe_bad
+      # A dead host uplink is not the tunnel's fault: do not count it, do not
+      # switch relays, say so in the status note.
+      if ! uplink_ok; then
+        rm -f "$notification_failures"
+        : >"${RUN}/uplink.down"
+        failover_note "uplink-down"
+      elif [[ -e ${RUN}/uplink.down ]]; then
+        # Uplink just came back: give the tunnel its grace period again.
+        rm -f "$notification_failures" "${RUN}/uplink.down"
+        if [[ $(failover_note) == uplink-down ]]; then rm -f "${RUN}/failover.note"; fi
+        date +%s >"$RUN/wait_from"
+        healthy=waiting
+        reason=checking-connectivity
+      elif count_failure "$notification_failures"; then
+        healthy=waiting
+        reason=checking-connectivity
+        PROBE_IP=
       fi
       ;;
   esac
@@ -627,7 +809,7 @@ write_status() {
     printf 'failover_note=%s\n' "$(failover_note)"
     printf 'relays_fetched=%s\n' "${rel_fetched:-0}"
   } | pub_write "$STATUS"
-  if [[ $reason == ok ]]; then
+  if [[ $reason == ok ]] && ! incident_open; then
     notify_user connected normal "Mullvad connected" "Chrome's VPN tunnel is ready on ${label}. The bar shows the current connection."
   elif [[ $reason == down ]]; then
     notify_user down critical "Mullvad namespace is down" "Chrome will not start through the VPN. The rest of the machine is unchanged. See journalctl -t mullvad-netns."
@@ -639,12 +821,19 @@ write_status() {
 up() {
   need_root
   load_settings
-  load_active
+  # EXPLICIT: go() already chose a validated target in ACTIVE/MODE/ENTRY and
+  # it is saved only once it has been applied. Otherwise use the saved relay,
+  # substituting a usable one if it went inactive or left the list.
+  if (( ! EXPLICIT )); then load_active; fi
   [[ $ACTIVE != none ]] || die "no active server; run 'use <hostname>' or import-key first"
-  if [[ ! -f $DEVICE && ! -f $(conf_for "$ACTIVE") ]]; then
-    die "missing ${DEVICE}; run: mullvad-netns import-key ${CONF}"
+  if (( EXPLICIT )); then
+    resolve_source "$ACTIVE" >/dev/null || die "no configuration for ${ACTIVE}"
+  else
+    if [[ ! -f $DEVICE && ! -f $(conf_for "$ACTIVE") && ! -L $CONF ]]; then
+      die "missing ${DEVICE}; run: mullvad-netns import-key ${CONF}"
+    fi
+    resolve_saved
   fi
-  resolve_source "$ACTIVE" >/dev/null || die "no configuration for ${ACTIVE}"
   local iface
   iface=$(lan_if)
   [[ -n $iface ]] || die "no route to ${LAN}; is ethernet up?"
@@ -676,6 +865,7 @@ up() {
   ip link add "$WG_IF" type wireguard
   ip link set "$WG_IF" netns "$NS"
   apply_peer "$ACTIVE" "$MODE" "$ENTRY"
+  if (( EXPLICIT || SUBST )); then commit_active "$ACTIVE" "$MODE" "$ENTRY"; fi
   ip -n "$NS" link set "$WG_IF" up
 
   install_ns_firewall
@@ -698,8 +888,11 @@ up() {
 go() {
   local host=$1 mode=$2 entry=${3:-}
   if ! have_ns; then
-    commit_active "$host" "$mode" "$entry"
-    up
+    ACTIVE=$host
+    MODE=$mode
+    ENTRY=$entry
+    EXPLICIT=1
+    up   # saves the relay only after it was applied
     return
   fi
   switch_to "$host" "$mode" "$entry" || die "could not switch to ${host}"
@@ -754,6 +947,7 @@ reconnect() {
     up
     return
   fi
+  resolve_saved
   switch_to "$ACTIVE" "$MODE" "$ENTRY" || die "could not reapply ${ACTIVE}"
   incident_clear
   write_status
@@ -762,7 +956,7 @@ reconnect() {
 
 cycle() {
   need_root
-  local dir=$1 cur idx=0 i n next
+  local dir=$1 idx=0 i n next
   load_active
   if [[ $MODE == multihop ]]; then
     die "cycle is not available in multihop mode"
@@ -820,6 +1014,15 @@ list_servers() {
   fi
   find "$CONF_DIR" -maxdepth 1 -type f -name '*.conf' -printf '%f\n' 2>/dev/null \
     | sed 's/\.conf$//' | sort || true
+}
+
+# Active relay hostnames from the relay list; legacy config names without one.
+list_relays() {
+  local out=""
+  if [[ -r $RELAYS_TSV ]]; then
+    out=$(awk -F'\t' 'NR > 1 && $6 == "1" { print $1 }' "$RELAYS_TSV")
+  fi
+  if [[ -n $out ]]; then printf '%s\n' "$out"; else list_servers; fi
 }
 
 set_dns() {
@@ -888,7 +1091,7 @@ fetch_feed() {
   local via=$1 url=$2 out=$3
   local -a pre=()
   [[ $via == ns ]] && pre=(ip netns exec "$NS")
-  "${pre[@]}" curl -4 --proto =https --proto-redir =https --max-filesize 5M \
+  "${pre[@]}" "${CURL[@]}" --max-filesize 5M \
     --connect-timeout 5 --max-time 20 -fsS -o "$out" -- "$url" 2>/dev/null
 }
 
@@ -896,7 +1099,7 @@ relays_refresh() {
   need_root
   local tmpd via got=no rc=0
   install -d -m 755 "$LIB"
-  mkdir -p "$RUN"
+  ensure_run
   tmpd=$(mktemp -d "${RUN}/relays.XXXXXX")
   for via in ns host; do
     [[ $via == host ]] || have_ns || continue
@@ -938,10 +1141,10 @@ check() {
   load_settings
   have_ns || die "namespace is down"
   echo "--- host ---"
-  curl -4 --max-time 20 -fsS https://am.i.mullvad.net/json || echo "host check failed"
+  "${CURL[@]}" --max-filesize 256K --max-time 20 -fsS https://am.i.mullvad.net/json || echo "host check failed"
   echo
   echo "--- namespace ---"
-  ip netns exec "$NS" curl -4 --max-time 20 -fsS https://am.i.mullvad.net/json || echo "namespace check failed"
+  ip netns exec "$NS" "${CURL[@]}" --max-filesize 256K --max-time 20 -fsS https://am.i.mullvad.net/json || echo "namespace check failed"
   echo
   echo "--- namespace DNS (${S_DNS}, $(dns_ip)) ---"
   ip netns exec "$NS" dig +time=3 +tries=1 @"$(dns_ip)" mullvad.net || echo "DNS lookup failed"
@@ -950,7 +1153,7 @@ check() {
 usage() {
   cat >&2 <<'EOF'
 Usage: mullvad-netns <command>
-  up | down | reconnect | status | check | list | publish
+  up | down | reconnect | status | check | list (active relays) | publish
   use <hostname|legacy-name> | use-location <cc[-city]> | multihop <entry> <exit>
   cycle next|prev | relays-refresh | import-key <file under /etc/wireguard>
   set dns adguard|mullvad|block:<1-63> | set failover on|off | set failover-scope city|country
@@ -959,8 +1162,7 @@ EOF
 }
 
 take_lock() {
-  mkdir -p "$RUN"
-  chmod 755 "$RUN"
+  ensure_run
   exec 9>"${RUN}/lock"
   flock -w 120 9 || die "another mullvad-netns command is running"
 }
@@ -987,10 +1189,10 @@ main() {
     reconnect) nargs 1 $#; take_lock; ensure_settings; reconnect ;;
     status) nargs 1 $#; status ;;
     check) nargs 1 $#; check ;;
-    list) nargs 1 $#; list_servers ;;
+    list) nargs 1 $#; list_relays ;;
     publish)
       nargs 1 $#
-      mkdir -p "$RUN"; chmod 755 "$RUN"
+      ensure_run
       exec 9>"${RUN}/lock"
       flock -n 9 || exit 0
       ensure_settings

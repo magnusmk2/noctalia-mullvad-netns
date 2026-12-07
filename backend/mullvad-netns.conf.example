@@ -20,3 +20,4 @@ NOTIFY_USER=alice
 #VETH_NET=10.200.200.0/30
 #VETH_HOST_IP=10.200.200.1/30
 #VETH_NS_IP=10.200.200.2/30
+#STABLE_SECS=300   # seconds the tunnel must stay healthy before a failover incident is closed (min 10)

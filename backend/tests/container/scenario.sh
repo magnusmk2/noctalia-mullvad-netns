@@ -63,6 +63,25 @@ incident() { # three failed probes past the grace period
   rm -f "$RUND/connectivity-failed-count"
   fail_count_tick; fail_count_tick; "$BIN" publish
 }
+# /tmp is sticky: root cannot truncate the file notify-send (running as alice) created.
+clear_notify() { rm -f /tmp/notify.log; install -m 666 /dev/null /tmp/notify.log; }
+backdate_ok() { echo $(( $(date +%s) - 400 )) >"$RUND/failover.ok_since"; }
+deactivate() { # prefix... : mark relays whose hostname starts with a prefix inactive
+  python3 -I - "$LIBD/relays.json" "$@" <<'PY'
+import json, sys
+p = sys.argv[1]
+pre = tuple(sys.argv[2:])
+d = json.load(open(p))
+for r in d["relays"]:
+    if r["hostname"].startswith(pre):
+        r["active"] = False
+json.dump(d, open(p, "w"))
+PY
+}
+set_saved() { # host [mode entry]
+  printf '%s\n' "$1" >/etc/wireguard/mullvad.active
+  printf 'mode=%s\nentry=%s\n' "${2:-single}" "${3:-}" >"$LIBD/state"
+}
 is_ns_up() { ip netns list | grep -qx 'mullvad\( .*\)\?'; }
 
 echo "== setup"
@@ -91,7 +110,7 @@ out="" url="" args=("$@")
 for ((i = 0; i < ${#args[@]}; i++)); do
   case ${args[i]} in -o) out=${args[i+1]} ;; https://*) url=${args[i]} ;; esac
 done
-echo "ns=$ns url=$url args=$*" >>/tmp/curl.log
+echo "ns=$ns url=$url envs=[${https_proxy:-}|${HTTPS_PROXY:-}|${CURL_CA_BUNDLE:-}|${SSL_CERT_FILE:-}] args=$*" >>/tmp/curl.log
 case $url in
   *am.i.mullvad.net*)
     [[ $mode == fail ]] && exit 7
@@ -112,13 +131,25 @@ cat >/usr/local/bin/notify-send <<'E'
 #!/bin/bash
 echo "$*" >>/tmp/notify.log
 E
+cat >/usr/local/bin/ping <<'E'
+#!/bin/bash
+mode=$(cat /tmp/ping.mode 2>/dev/null || echo up)
+echo "$*" >>/tmp/ping.log
+case $mode in
+  up) exit 0 ;;
+  down) exit 1 ;;
+  gw-only) [[ ${*: -1} == 192.0.2.1 ]] ;;
+esac
+E
 cat >/usr/local/bin/logger <<'E'
 #!/bin/bash
 echo "$*" >>/tmp/logger.log
 E
-chmod +x /usr/local/bin/{ip,curl,notify-send,logger}
+chmod +x /usr/local/bin/{ip,curl,notify-send,logger,ping}
+printf 'up\n' >/tmp/ping.mode
 set_curl healthy
 ip link add lan0 type veth peer name lan1 && ip addr add 192.0.2.2/24 dev lan0 && ip link set lan0 up && ip link set lan1 up
+ip route add default via 192.0.2.1 dev lan0
 check "lan route exists" bash -c 'ip -4 route show 192.0.2.0/24 | grep -q lan0'
 mkdir -p /etc/wireguard/mullvad.d /etc/sudoers.d /etc/systemd/system /usr/local/sbin /usr/local/libexec
 chmod 700 /etc/wireguard
@@ -138,6 +169,7 @@ E
 chmod 600 /etc/wireguard/mullvad.d/legacy-test.conf
 ln -s /etc/wireguard/mullvad.d/legacy-test.conf /etc/wireguard/mullvad.conf
 echo legacy-test >/etc/wireguard/mullvad.active
+mkdir -p "$LIBD"; echo legacy-test >"$LIBD/servers"
 # Pre-existing "v1" files the installer must back up, and bystanders it must not touch.
 printf '#!/bin/bash\necho v1-original\n' >$BIN; chmod 755 $BIN
 printf '# old helper\n' >$HELPER; chmod 755 $HELPER
@@ -146,6 +178,7 @@ printf '#!/bin/bash\n# chrome launcher\n' >/usr/local/bin/chrome-mullvad
 printf '[Unit]\nDescription=spotify\n' >/etc/systemd/system/mullvad-spotify-relay-host.service
 printf '[Unit]\nDescription=v1 unit\n' >/etc/systemd/system/mullvad-netns.service
 H_BIN=$(sha $BIN); H_HELPER=$(sha $HELPER)
+H_ACTIVE=$(sha /etc/wireguard/mullvad.active); H_SERVERS=$(sha "$LIBD/servers")
 H_OTHER=$(sha /etc/sudoers.d/other); H_CHROME=$(sha /usr/local/bin/chrome-mullvad)
 H_SPOT=$(sha /etc/systemd/system/mullvad-spotify-relay-host.service); H_UNIT=$(sha /etc/systemd/system/mullvad-netns.service)
 
@@ -167,9 +200,9 @@ check "relays timer installed" grep -q 'OnCalendar=daily' /etc/systemd/system/mu
 check "timer has randomized delay + persistent" bash -c 'grep -q RandomizedDelaySec /etc/systemd/system/mullvad-netns-relays.timer && grep -q Persistent=true /etc/systemd/system/mullvad-netns-relays.timer'
 check "config created with flags" bash -c 'grep -qx "LAN=192.0.2.0/24" /etc/mullvad-netns.conf && grep -qx "LAN_DNS=192.0.2.53" /etc/mullvad-netns.conf && grep -qx "NOTIFY_USER=alice" /etc/mullvad-netns.conf'
 eq "config mode" 644 "$(mode_of /etc/mullvad-netns.conf)"
-check "sudoers drop-in valid" visudo -cf /etc/sudoers.d/mullvad-netns
-eq "sudoers mode" 440 "$(mode_of /etc/sudoers.d/mullvad-netns)"
-check "sudo -l shows NOPASSWD for the script" bash -c 'sudo -l -U alice | grep -q "NOPASSWD:.*/usr/local/sbin/mullvad-netns"'
+check "install without --sudoers writes no sudoers file" test ! -e /etc/sudoers.d/mullvad-netns-v2
+check "install explains the missing sudoers rule" grep -q 'cannot run these without a password: set dns adguard relays-refresh multihop a b' /tmp/install1.out
+check "install tells how to fix it" grep -q 'NOPASSWD: /usr/local/sbin/mullvad-netns' /tmp/install1.out
 check "device template created" test -f /etc/wireguard/mullvad-device.conf
 eq "device template mode" 600 "$(mode_of /etc/wireguard/mullvad-device.conf)"
 check "device template has no Peer section" bash -c '! grep -q "^\[Peer\]" /etc/wireguard/mullvad-device.conf && grep -q "^Address" /etc/wireguard/mullvad-device.conf && grep -q "^MTU" /etc/wireguard/mullvad-device.conf'
@@ -179,7 +212,29 @@ check "manifest lists replaced v1 script" bash -c "grep -qP 'replaced\t/usr/loca
 eq "bystander sudoers untouched" "$H_OTHER" "$(sha /etc/sudoers.d/other)"
 eq "chrome-mullvad untouched" "$H_CHROME" "$(sha /usr/local/bin/chrome-mullvad)"
 eq "spotify unit untouched" "$H_SPOT" "$(sha /etc/systemd/system/mullvad-spotify-relay-host.service)"
-eq "mullvad-netns.service untouched" "$H_UNIT" "$(sha /etc/systemd/system/mullvad-netns.service)"
+check "boot unit installed from the repo" cmp $SRC/mullvad-netns.service /etc/systemd/system/mullvad-netns.service
+check "boot unit starts on either file" bash -c "grep -qx 'ConditionPathExists=|/etc/wireguard/mullvad-device.conf' /etc/systemd/system/mullvad-netns.service && grep -qx 'ConditionPathExists=|/etc/wireguard/mullvad.conf' /etc/systemd/system/mullvad-netns.service"
+check "manifest lists the replaced v1 unit" bash -c "grep -qP 'replaced\t/etc/systemd/system/mullvad-netns.service$' $LIBD/backup/*/MANIFEST"
+check "manifest backs up v1 mullvad.active" bash -c "grep -qP 'replaced\t/etc/wireguard/mullvad.active$' $LIBD/backup/*/MANIFEST"
+check "manifest backs up v1 servers index" bash -c "grep -qP 'replaced\t$LIBD/servers$' $LIBD/backup/*/MANIFEST"
+check "manifest records state files as created" bash -c "grep -qP 'created\t$LIBD/state$' $LIBD/backup/*/MANIFEST && grep -qP 'created\t$LIBD/relays.tsv$' $LIBD/backup/*/MANIFEST"
+helper_line=$(grep -n 'installed /usr/local/libexec/mullvad-netns-relays.py$' /tmp/install1.out | head -1 | cut -d: -f1)
+main_line=$(grep -n 'installed /usr/local/sbin/mullvad-netns$' /tmp/install1.out | head -1 | cut -d: -f1)
+check "helper installed before the main script" test "${helper_line:-99}" -lt "${main_line:-0}"
+
+echo "== sudoers"
+bash $SRC/install.sh --sudoers --skip-refresh >/tmp/install_sudo.out 2>&1
+eq "install --sudoers exits 0" 0 $?
+check "sudoers drop-in valid" visudo -cf /etc/sudoers.d/mullvad-netns-v2
+eq "sudoers mode" 440 "$(mode_of /etc/sudoers.d/mullvad-netns-v2)"
+for inv in "set dns adguard" "relays-refresh" "multihop a b"; do
+  # shellcheck disable=SC2086
+  check "sudo permits: $inv" sudo -l -U alice $BIN $inv
+done
+eq "bystander sudoers untouched by --sudoers" "$H_OTHER" "$(sha /etc/sudoers.d/other)"
+bash $SRC/install.sh --sudoers --skip-refresh >/tmp/install_sudo2.out 2>&1
+check "second --sudoers run leaves sudoers alone" grep -q 'already run the new commands' /tmp/install_sudo2.out
+nbackups=$(find $LIBD/backup -mindepth 1 -maxdepth 1 -type d | wc -l)
 
 echo "== idempotent install"
 bash $SRC/install.sh --skip-refresh >/tmp/install2.out 2>&1
@@ -306,7 +361,7 @@ eq "dns survives reconnect" "nameserver 100.64.0.7" "$(cat /etc/netns/mullvad/re
 check "nft rules unchanged by dns (still drop)" bash -c 'ip netns exec mullvad nft list table inet mullvad_lock | grep -q "policy drop"'
 
 echo "== failover"
-: >/tmp/notify.log
+clear_notify
 set_curl fail
 "$BIN" use ie-dub-wg-001 >/dev/null 2>&1
 incident
@@ -338,7 +393,17 @@ check "limit notification" grep -q 'gave up' /tmp/notify.log
 incident; eq "still stopped on repeat" ie-dub-wg-004 "$(st name)"
 eq "switch counter is 3" 3 "$(cat $RUND/failover.count)"
 set_curl healthy; "$BIN" publish
-check "success ends the incident" test ! -e $RUND/failover.count
+check "a single good probe does not end the incident" test -e $RUND/failover.count
+eq "counter kept after one good probe" 3 "$(cat $RUND/failover.count)"
+set_curl fail; incident
+eq "flap after one good probe: cap still holds" ie-dub-wg-004 "$(st name)"
+eq "flap: no extra gave-up notification" 1 "$(grep -c 'gave up' /tmp/notify.log)"
+check "tried relays stay excluded" bash -c "grep -qx ie-dub-wg-001 $RUND/failover.tried && grep -qx ie-dub-wg-003 $RUND/failover.tried"
+set_curl healthy; "$BIN" publish; "$BIN" publish
+check "not yet stable: incident still open" test -e $RUND/failover.count
+backdate_ok; "$BIN" publish
+check "healthy for 5 minutes ends the incident" test ! -e $RUND/failover.count
+check "incident end clears the note" bash -c "! grep -q 'limit-reached' $RUND/status"
 set_curl fail; incident; eq "new incident can switch again" ie-dub-wg-005 "$(st name)"
 set_curl healthy; "$BIN" publish
 # scope: make Rotterdam a one-relay city
@@ -361,6 +426,70 @@ set_curl healthy; "$BIN" publish
 set_curl fail; incident
 eq "scope country: leaves the city, stays in the country" nl "$(st name | cut -d- -f1)"
 eq "scope country: other city" ams "$(st name | cut -d- -f2)"
+set_curl healthy; "$BIN" publish
+"$BIN" set failover off >/dev/null 2>&1
+cp /tmp/relays.fixture.json $LIBD/relays.json
+
+echo "== failover: hourly cap"
+"$BIN" set failover on >/dev/null 2>&1; "$BIN" set failover-scope city >/dev/null 2>&1
+"$BIN" use ie-dub-wg-001 >/dev/null 2>&1
+now=$(date +%s)
+for i in 1 2 3 4 5 6; do echo $((now - 4000 - i)); done >$RUND/failover.hist
+set_curl fail; incident
+eq "stale switches (over an hour old) do not count" ie-dub-wg-002 "$(st name)"
+"$BIN" use ie-dub-wg-001 >/dev/null 2>&1
+now=$(date +%s)
+for i in 1 2 3 4 5 6; do echo $((now - 100 - i)); done >$RUND/failover.hist
+clear_notify
+incident
+eq "6 switches in the last hour: no further switch" ie-dub-wg-001 "$(st name)"
+eq "hourly cap note" hourly-limit "$(st failover_note)"
+eq "hourly cap: one gave-up notification" 1 "$(grep -c 'gave up' /tmp/notify.log)"
+incident
+eq "hourly cap: still one notification" 1 "$(grep -c 'gave up' /tmp/notify.log)"
+rm -f $RUND/failover.hist
+set_curl healthy; "$BIN" publish
+
+echo "== failover: flapping probe sequence"
+"$BIN" use ie-dub-wg-001 >/dev/null 2>&1
+rm -f $RUND/failover.hist
+clear_notify
+for i in 1 2 3 4 5; do
+  set_curl healthy; "$BIN" publish
+  set_curl fail; incident
+done
+eq "flapping: exactly 3 switches, then stays" ie-dub-wg-004 "$(st name)"
+eq "flapping: 3 switch notifications" 3 "$(grep -c 'switched relay' /tmp/notify.log)"
+eq "flapping: one gave-up notification" 1 "$(grep -c 'gave up' /tmp/notify.log)"
+eq "flapping: switches recorded for the hour" 3 "$(wc -l <$RUND/failover.hist)"
+check "flapping: every tried relay stays excluded" bash -c "[[ \$(sort -u $RUND/failover.tried | wc -l) -eq 4 ]]"
+set_curl healthy; "$BIN" publish; backdate_ok; "$BIN" publish
+check "flapping ends only after the stable period" test ! -e $RUND/failover.tried
+rm -f $RUND/failover.hist
+
+echo "== failover: host uplink down"
+"$BIN" use ie-dub-wg-001 >/dev/null 2>&1
+clear_notify
+set_curl fail
+printf 'down\n' >/tmp/ping.mode
+incident
+eq "uplink down (no ping): no switch" ie-dub-wg-001 "$(st name)"
+eq "uplink down: note" uplink-down "$(st failover_note)"
+check "uplink down: failures are not counted" test ! -e $RUND/connectivity-failed-count
+check "uplink down: no connectivity alarm" bash -c "! grep -q 'connectivity check failed' /tmp/notify.log"
+printf 'up\n' >/tmp/ping.mode
+ip route del default
+incident
+eq "no default route: no switch" ie-dub-wg-001 "$(st name)"
+eq "no default route: note" uplink-down "$(st failover_note)"
+ip route add default via 192.0.2.1 dev lan0
+printf 'gw-only\n' >/tmp/ping.mode
+incident
+eq "uplink back: tunnel gets its grace period first" ie-dub-wg-001 "$(st name)"
+eq "uplink back: note cleared" "" "$(st failover_note)"
+incident
+eq "gateway answers (endpoint does not): failure counts and fails over" ie-dub-wg-002 "$(st name)"
+printf 'up\n' >/tmp/ping.mode
 set_curl healthy; "$BIN" publish
 "$BIN" set failover off >/dev/null 2>&1
 cp /tmp/relays.fixture.json $LIBD/relays.json
@@ -427,6 +556,116 @@ expect_peer "rebuild peer" "$LAST"
 expect_peer "multihop survives down/up" nl-ams-wg-001 se-sto-wg-001
 "$BIN" down >/dev/null 2>&1
 
+echo "== saved relay substitution (boot and reconnect)"
+"$BIN" down >/dev/null 2>&1
+cp $LIBD/relays.json /tmp/json.sub
+clear_notify; : >/tmp/logger.log
+set_saved ie-dub-wg-007
+"$BIN" up >/tmp/sub.out 2>&1; eq "up with an inactive saved relay exits 0" 0 $?
+"$BIN" publish; h=$(st name)
+check "inactive saved relay replaced from the same city" bash -c "[[ $h == ie-dub-wg-* && $h != ie-dub-wg-007 && $h != ie-dub-wg-014 ]]"
+eq "saved relay updated" "$h" "$(cat /etc/wireguard/mullvad.active)"
+expect_peer "substituted relay is applied" "$h"
+check "substitution logged" grep -q 'saved relay ie-dub-wg-007 is unavailable' /tmp/logger.log
+check "substitution notified" grep -q 'Mullvad relay replaced' /tmp/notify.log
+"$BIN" down >/dev/null 2>&1
+set_saved ie-dub-wg-777
+"$BIN" up >/dev/null 2>&1; eq "up with a relay missing from the list exits 0" 0 $?
+"$BIN" publish; check "missing relay replaced from its city (hostname prefix)" bash -c "[[ $(st name) == ie-dub-wg-* ]]"
+"$BIN" down >/dev/null 2>&1
+deactivate se-sto-
+set_saved se-sto-wg-001
+"$BIN" up >/dev/null 2>&1; eq "up with the whole city inactive exits 0" 0 $?
+"$BIN" publish; check "falls to the same country" bash -c "[[ $(st name) == se-got-wg-* ]]"
+"$BIN" down >/dev/null 2>&1
+deactivate se-
+set_saved se-sto-wg-001
+"$BIN" up >/dev/null 2>&1; eq "up with the whole country inactive exits 0" 0 $?
+"$BIN" publish
+eq "country empty: legacy config, never another country" legacy-test "$(st name)"
+eq "legacy peer applied" "$SERVERPUB" "$(wg_ns peers)"
+eq "saved relay updated to legacy" legacy-test "$(cat /etc/wireguard/mullvad.active)"
+"$BIN" down >/dev/null 2>&1
+mv /etc/wireguard/mullvad.d/legacy-test.conf /tmp/legacy-test.conf; rm /etc/wireguard/mullvad.conf
+set_saved se-sto-wg-001
+refuse "nothing usable and no legacy config: up fails" "$BIN" up
+"$BIN" up >/tmp/sub_fail.out 2>&1
+check "clear message" grep -q 'staying down' /tmp/sub_fail.out
+check "namespace not created (fail-closed)" bash -c '! ip netns list | grep -q mullvad'
+eq "saved relay untouched on failure" se-sto-wg-001 "$(cat /etc/wireguard/mullvad.active)"
+mv /tmp/legacy-test.conf /etc/wireguard/mullvad.d/legacy-test.conf
+ln -s /etc/wireguard/mullvad.d/legacy-test.conf /etc/wireguard/mullvad.conf
+cp /tmp/json.sub $LIBD/relays.json
+set_saved se-sto-wg-014 multihop nl-ams-wg-007
+"$BIN" up >/dev/null 2>&1; eq "multihop with both legs inactive: up exits 0" 0 $?
+"$BIN" publish
+eq "multihop kept" multihop "$(st mode)"
+check "entry replaced within its own city" bash -c "[[ $(st entry) == nl-ams-wg-* && $(st entry) != nl-ams-wg-007 && $(st entry) != nl-ams-wg-014 ]]"
+check "exit replaced within its own city" bash -c "[[ $(st name) == se-sto-wg-* && $(st name) != se-sto-wg-014 && $(st name) != se-sto-wg-007 ]]"
+check "substituted exit has a multihop port" bash -c "[[ $(relay_field "$(st name)" multihop_port) -gt 0 ]]"
+expect_peer "multihop substitution applied" "$(st entry)" "$(st name)"
+eq "saved entry updated" "entry=$(st entry)" "$(grep ^entry= $LIBD/state)"
+"$BIN" down >/dev/null 2>&1
+deactivate nl-
+set_saved se-sto-wg-001 multihop nl-ams-wg-001
+refuse "multihop entry with an empty country: up fails" "$BIN" up
+check "multihop failure leaves no namespace" bash -c '! ip netns list | grep -q mullvad'
+cp /tmp/json.sub $LIBD/relays.json
+set_saved ie-dub-wg-001
+"$BIN" up >/dev/null 2>&1
+deactivate ie-dub-wg-001
+"$BIN" reconnect >/tmp/rec.out 2>&1; eq "reconnect with the saved relay gone inactive exits 0" 0 $?
+"$BIN" publish; h=$(st name)
+check "reconnect substituted from the same city" bash -c "[[ $h == ie-dub-wg-* && $h != ie-dub-wg-001 ]]"
+expect_peer "reconnect applied the substitute" "$h"
+"$BIN" down >/dev/null 2>&1
+cp /tmp/json.sub $LIBD/relays.json
+
+echo "== go() saves the relay only after it was applied"
+set_saved ie-dub-wg-001
+ip link set lan0 down
+refuse "use fails while the LAN route is missing" "$BIN" use ie-dub-wg-002
+eq "saved relay unchanged after a failed start" ie-dub-wg-001 "$(cat /etc/wireguard/mullvad.active)"
+check "no namespace left" bash -c '! ip netns list | grep -q mullvad'
+ip link set lan0 up; ip route add default via 192.0.2.1 dev lan0
+"$BIN" use ie-dub-wg-002 >/dev/null 2>&1; eq "use from down exits 0" 0 $?
+eq "saved relay committed after success" ie-dub-wg-002 "$(cat /etc/wireguard/mullvad.active)"
+expect_peer "use from down" ie-dub-wg-002
+"$BIN" down >/dev/null 2>&1
+
+echo "== list"
+"$BIN" list >/tmp/list.out 2>&1; eq "list exits 0" 0 $?
+eq "list prints the active relays of relays.tsv" "$(awk -F'\t' 'NR > 1 && $6 == "1" { n++ } END { print n }' $LIBD/relays.tsv)" "$(wc -l </tmp/list.out)"
+check "list has an active relay" grep -qx ie-dub-wg-001 /tmp/list.out
+check "list omits inactive relays" bash -c '! grep -qx ie-dub-wg-007 /tmp/list.out'
+mv $LIBD/relays.tsv /tmp/relays.tsv.bak
+"$BIN" list >/tmp/list2.out 2>&1
+eq "without a relay list: legacy names" legacy-test "$(cat /tmp/list2.out)"
+mv /tmp/relays.tsv.bak $LIBD/relays.tsv
+
+echo "== hardening: curl, shell environment, run directory"
+"$BIN" up >/dev/null 2>&1
+: >/tmp/curl.log
+https_proxy=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 CURL_CA_BUNDLE=/nonexistent SSL_CERT_FILE=/nonexistent "$BIN" publish
+https_proxy=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 CURL_CA_BUNDLE=/nonexistent SSL_CERT_FILE=/nonexistent "$BIN" check >/dev/null 2>&1
+https_proxy=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 CURL_CA_BUNDLE=/nonexistent SSL_CERT_FILE=/nonexistent "$BIN" relays-refresh >/dev/null 2>&1
+check "curl was called (probe, check, refresh)" bash -c '[[ $(wc -l </tmp/curl.log) -ge 5 ]]'
+check "every curl call uses -q, https only and a size cap" bash -c "! grep -v 'args=-q -4 --proto =https --proto-redir =https --max-filesize ' /tmp/curl.log"
+check "proxy and CA variables never reach curl" bash -c "! grep -v 'envs=\[|||\]' /tmp/curl.log"
+printf 'echo ran >>/tmp/be.log\n' >/tmp/be.sh; : >/tmp/be.log
+BASH_ENV=/tmp/be.sh "$BIN" publish
+eq "BASH_ENV is not passed on to child shells" 1 "$(wc -l </tmp/be.log)"
+# env(1): SHELLOPTS is readonly in this shell, a prefix assignment would be dropped
+out=$(env SHELLOPTS=xtrace PS4='+ ' "$BIN" import-key /etc/wireguard/mullvad.conf 2>&1)
+eq "SHELLOPTS=xtrace does not print the private key" 0 "$(grep -cF "$PRIV" <<<"$out")"
+printf '%s\n' "$out" >/tmp/xtrace.out
+check "xtrace is switched off at the top" bash -c "[[ \$(grep -c '^+' /tmp/xtrace.out) -le 4 ]]"
+"$BIN" down >/dev/null 2>&1
+rm -rf $RUND; "$BIN" relays-refresh >/dev/null 2>&1
+eq "relays-refresh leaves the run dir world-readable" 755 "$(mode_of $RUND)"
+rm -rf $RUND; "$BIN" notify-failed >/dev/null 2>&1
+eq "notify-failed leaves the run dir world-readable" 755 "$(mode_of $RUND)"
+
 echo "== uninstall"
 bash $SRC/install.sh --uninstall --dry-run >/tmp/un_dry.out 2>&1; eq "uninstall dry-run exits 0" 0 $?
 check "uninstall dry-run changed nothing" cmp $SRC/mullvad-netns $BIN
@@ -434,22 +673,42 @@ bash $SRC/install.sh --uninstall >/tmp/un.out 2>&1; eq "uninstall exits 0" 0 $?
 eq "v1 script restored byte-identical" "$H_BIN" "$(sha $BIN)"
 eq "old helper restored byte-identical" "$H_HELPER" "$(sha $HELPER)"
 eq "restored mode" 755 "$(mode_of $BIN)"
+eq "v1 mullvad.active restored byte-identical" "$H_ACTIVE" "$(sha /etc/wireguard/mullvad.active)"
+eq "v1 servers index restored byte-identical" "$H_SERVERS" "$(sha $LIBD/servers)"
+eq "v1 boot unit restored byte-identical" "$H_UNIT" "$(sha /etc/systemd/system/mullvad-netns.service)"
 for f in /etc/systemd/system/mullvad-netns-relays.service /etc/systemd/system/mullvad-netns-relays.timer /etc/mullvad-netns.conf \
-         /etc/sudoers.d/mullvad-netns /etc/wireguard/mullvad-device.conf $LIBD/settings; do
+         /etc/sudoers.d/mullvad-netns-v2 /etc/wireguard/mullvad-device.conf $LIBD/settings $LIBD/state $LIBD/relays.json $LIBD/relays.tsv; do
   check "removed ${f}" test ! -e "$f"
 done
 eq "bystander sudoers still untouched" "$H_OTHER" "$(sha /etc/sudoers.d/other)"
 eq "chrome-mullvad still untouched" "$H_CHROME" "$(sha /usr/local/bin/chrome-mullvad)"
-eq "mullvad-netns.service still untouched" "$H_UNIT" "$(sha /etc/systemd/system/mullvad-netns.service)"
 check "legacy conf and symlink untouched" bash -c "[[ -f /etc/wireguard/mullvad.d/legacy-test.conf && -L /etc/wireguard/mullvad.conf ]]"
 bash $SRC/install.sh --uninstall >/dev/null 2>&1; eq "second uninstall is a no-op" 0 $?
+
+echo "== install with a rule that limits arguments"
+printf 'alice ALL=(root) NOPASSWD: /usr/local/sbin/mullvad-netns use *\n' >/etc/sudoers.d/mine; chmod 440 /etc/sudoers.d/mine
+H_MINE=$(sha /etc/sudoers.d/mine)
+bash $SRC/install.sh --lan 192.0.2.0/24 --lan-dns 192.0.2.53 --user alice --skip-refresh >/tmp/install_part.out 2>&1
+eq "install with a limited rule exits 0" 0 $?
+check "limited rule is reported as insufficient" grep -q 'cannot run these without a password' /tmp/install_part.out
+check "existing matching rule is printed" grep -q 'mullvad-netns use \*' /tmp/install_part.out
+check "instruction mentions --sudoers" grep -q -- '--sudoers' /tmp/install_part.out
+check "no sudoers file written without the flag" test ! -e /etc/sudoers.d/mullvad-netns-v2
+bash $SRC/install.sh --sudoers --skip-refresh >/tmp/install_part2.out 2>&1
+check "--sudoers writes the v2 drop-in" visudo -cf /etc/sudoers.d/mullvad-netns-v2
+check "sudo now permits multihop" sudo -l -U alice $BIN multihop a b
+eq "the user's own rule file is untouched" "$H_MINE" "$(sha /etc/sudoers.d/mine)"
+bash $SRC/install.sh --uninstall >/dev/null 2>&1; eq "uninstall after limited-rule install exits 0" 0 $?
+check "v2 drop-in removed again" test ! -e /etc/sudoers.d/mullvad-netns-v2
+eq "the user's own rule file still untouched" "$H_MINE" "$(sha /etc/sudoers.d/mine)"
+printf 'alice ALL=(root) NOPASSWD: /usr/local/sbin/mullvad-netns\n' >/etc/sudoers.d/mine
 
 echo "== install keeps an existing sudoers rule"
 printf 'alice ALL=(root) NOPASSWD: /usr/local/sbin/mullvad-netns\n' >/etc/sudoers.d/mine; chmod 440 /etc/sudoers.d/mine
 H_MINE=$(sha /etc/sudoers.d/mine)
 bash $SRC/install.sh --lan 192.0.2.0/24 --lan-dns 192.0.2.53 --user alice --skip-refresh >/dev/null 2>&1
 eq "install with existing rule exits 0" 0 $?
-check "no second sudoers file written" test ! -e /etc/sudoers.d/mullvad-netns
+check "no second sudoers file written" test ! -e /etc/sudoers.d/mullvad-netns-v2
 eq "existing sudoers file untouched" "$H_MINE" "$(sha /etc/sudoers.d/mine)"
 bash $SRC/install.sh --uninstall >/dev/null 2>&1; eq "final uninstall exits 0" 0 $?
 eq "script back to v1 again" "$H_BIN" "$(sha $BIN)"

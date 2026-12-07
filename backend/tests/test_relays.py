@@ -74,7 +74,7 @@ class MergeTests(Base):
         www = next(x for x in fx("www.json") if x["hostname"] == "nl-ams-wg-001")
         self.assertEqual(r["multihop_port"], www["multihop_port"])
         self.assertEqual(r["country_name"], "Netherlands")
-        self.assertEqual(r["ipv4_addr_in"], "198.51.100.21")
+        self.assertEqual(r["ipv4_addr_in"], "185.65.134.21")
         self.assertEqual(len(r["public_key"]), 44)
 
     def test_control_chars_stripped(self):
@@ -141,6 +141,95 @@ class MergeTests(Base):
         www = fx("www.json")
         www[0]["multihop_port"] = 99999
         self.assertEqual(len(relays.merge(fx("v2.json"), www, 1, 50)["relays"]), 59)
+
+
+class AddressAndPairTests(Base):
+    def test_non_global_endpoints_rejected(self):
+        for bad in ("10.1.2.3", "192.168.0.9", "127.0.0.1", "169.254.1.1", "224.0.0.1",
+                    "0.0.0.0", "100.64.0.5", "198.51.100.7"):
+            v2 = fx("v2.json")
+            v2["wireguard"]["relays"][5]["ipv4_addr_in"] = bad
+            self.assertEqual(len(relays.merge(v2, fx("www.json"), 1, 50)["relays"]), 59, bad)
+
+    def test_pair_written_tsv_last_without_leftovers(self):
+        with tempfile.TemporaryDirectory() as d:
+            order = []
+            real = os.replace
+            relays.os.replace = lambda a, b: (order.append(os.path.basename(b)), real(a, b))[1]
+            try:
+                relays.write_pair([(os.path.join(d, "relays.json"), "{}\n"),
+                                   (os.path.join(d, "relays.tsv"), "#v1\n")])
+            finally:
+                relays.os.replace = real
+            self.assertEqual(order, ["relays.json", "relays.tsv"])
+            self.assertEqual(sorted(os.listdir(d)), ["relays.json", "relays.tsv"])
+
+    def test_pair_failure_leaves_old_files_and_no_temps(self):
+        with tempfile.TemporaryDirectory() as d:
+            for f in ("relays.json", "relays.tsv"):
+                open(os.path.join(d, f), "w").write("old")
+            with self.assertRaises(OSError):
+                # second path's directory does not exist: its temp cannot be created
+                relays.write_pair([(os.path.join(d, "relays.json"), "new"),
+                                   (os.path.join(d, "nope", "relays.tsv"), "new")])
+            self.assertEqual(open(os.path.join(d, "relays.json")).read(), "old")
+            self.assertEqual(sorted(os.listdir(d)), ["relays.json", "relays.tsv"])
+
+
+class SubstituteTests(Base):
+    def sub(self, *a):
+        return run("substitute", "--relays", self.json, *a)
+
+    def test_self_when_active(self):
+        self.assertEqual(self.sub("ie-dub-wg-001"), (0, "ie-dub-wg-001 self", ""))
+
+    def test_inactive_goes_to_same_city(self):
+        rc, out, _ = self.sub("ie-dub-wg-007")          # inactive in the fixture
+        host, scope = out.split()
+        self.assertEqual((rc, scope), (0, "city"))
+        self.assertTrue(host.startswith("ie-dub-wg-"))
+        self.assertNotIn(host[-3:], ("007", "014"))
+
+    def test_missing_from_list_uses_hostname_prefix(self):
+        rc, out, _ = self.sub("ie-dub-wg-999")
+        self.assertEqual((rc, out.split()[1]), (0, "city"))
+
+    def test_city_empty_falls_to_country(self):
+        with open(self.json) as fh:
+            doc = json.load(fh)
+        for r in doc["relays"]:
+            if r["city_code"] == "sto":
+                r["active"] = False
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "r.json")
+            with open(p, "w") as fh:
+                json.dump(doc, fh)
+            rc, out, _ = run("substitute", "--relays", p, "se-sto-wg-001")
+        host, scope = out.split()
+        self.assertEqual((rc, scope), (0, "country"))
+        self.assertTrue(host.startswith("se-got-wg-"))
+
+    def test_never_leaves_the_country(self):
+        rc, _, err = self.sub("fr-par-wg-001")          # no French relays at all
+        self.assertEqual(rc, 3)
+        self.assertIn("no usable relay", err)
+
+    def test_exclude_and_multihop(self):
+        rc, out, _ = self.sub("nl-rtm-wg-001", "--exclude", "nl-rtm-wg-001")
+        self.assertEqual(rc, 0)
+        self.assertNotEqual(out.split()[0], "nl-rtm-wg-001")
+        # ie-dub-wg-004 is active but has no multihop port
+        rc, out, _ = self.sub("ie-dub-wg-004", "--multihop")
+        self.assertEqual(rc, 0)
+        self.assertNotEqual(out.split()[0], "ie-dub-wg-004")
+        r = next(x for x in self.doc["relays"] if x["hostname"] == out.split()[0])
+        self.assertTrue(r["multihop_port"])
+
+    def test_pick_multihop_only(self):
+        for seed in range(8):
+            rc, out, _ = run("pick", "--relays", self.json, "ie-dub", "--multihop", "--seed", str(seed))
+            self.assertEqual(rc, 0)
+            self.assertTrue(next(x for x in self.doc["relays"] if x["hostname"] == out)["multihop_port"])
 
 
 class PeerTests(Base):
