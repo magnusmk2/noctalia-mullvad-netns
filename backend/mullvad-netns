@@ -1,14 +1,20 @@
 #!/bin/bash
-# Mullvad WireGuard in its own network namespace.
+# Mullvad WireGuard in its own network namespace (v2 backend).
 #
 # The host default route is never changed. Chrome is launched into this
 # namespace separately. This follows WireGuard's namespace pattern
 # (https://www.wireguard.com/netns/): the interface is created in the root
 # namespace so its UDP socket stays on the real uplink, then moved here.
-# Mullvad's app cannot do include-only split tunneling; they document
-# standalone WireGuard for that case.
+#
+# Runs as root, normally through passwordless sudo with arbitrary arguments:
+# every argument is whitelisted below and never reaches eval or an unquoted
+# expansion. Site values come from /etc/mullvad-netns.conf.
 set -euo pipefail
+umask 077
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
 
+SITE_CONF=/etc/mullvad-netns.conf
 NS=mullvad
 WG_IF=mvpn0
 VETH_HOST=mvpn-h
@@ -16,16 +22,30 @@ VETH_NS=mvpn-n
 VETH_NET=10.200.200.0/30
 VETH_HOST_IP=10.200.200.1/30
 VETH_NS_IP=10.200.200.2/30
-LAN=192.168.1.0/24
-DNS=192.168.1.10
+LAN=
+LAN_DNS=
+NOTIFY_USER=
+
+DEVICE=/etc/wireguard/mullvad-device.conf
 CONF_DIR=/etc/wireguard/mullvad.d
 CONF=/etc/wireguard/mullvad.conf
 ACTIVE_NAME=/etc/wireguard/mullvad.active
-INDEX=/var/lib/mullvad-netns/servers
+LIB=/var/lib/mullvad-netns
+INDEX=${LIB}/servers
+RELAYS_JSON=${LIB}/relays.json
+RELAYS_TSV=${LIB}/relays.tsv
+STATE=${LIB}/state
+SETTINGS=${LIB}/settings
+HELPER=/usr/local/libexec/mullvad-netns-relays.py
 RUN=/run/mullvad-netns
 STATUS=${RUN}/status
 HOST_TABLE="inet mullvad_lan"
 NS_TABLE="inet mullvad_lock"
+FEED_V2=https://api.mullvad.net/public/relays/wireguard/v2
+FEED_WWW=https://api.mullvad.net/www/relays/wireguard/
+HOST_RE='^[a-z]{2}-[a-z0-9]+-wg-[0-9a-z-]+$'
+LOC_RE='^[a-z]{2}(-[a-z0-9]{2,8})?$'
+MAX_FAILOVERS=3
 
 log() {
   printf 'mullvad-netns: %s\n' "$*"
@@ -36,30 +56,68 @@ warn() {
   logger -t mullvad-netns -p user.warning -- "$*" || true
 }
 die() {
+  # One line on stderr, never anything secret.
   warn "$*"
   exit 1
 }
+
+load_site_conf() {
+  [[ -f $SITE_CONF && ! -L $SITE_CONF ]] || die "missing ${SITE_CONF}; copy mullvad-netns.conf.example"
+  local owner mode
+  owner=$(stat -c '%u' -- "$SITE_CONF")
+  mode=$(stat -c '%a' -- "$SITE_CONF")
+  [[ $owner == 0 ]] || die "${SITE_CONF} must be owned by root"
+  (( (8#$mode & 8#022) == 0 )) || die "${SITE_CONF} must not be group or world writable"
+  # shellcheck disable=SC1090
+  source "$SITE_CONF"
+  [[ $LAN =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]] || die "invalid LAN in ${SITE_CONF}"
+  [[ $LAN_DNS =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || die "invalid LAN_DNS in ${SITE_CONF}"
+  [[ $NOTIFY_USER =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "invalid NOTIFY_USER in ${SITE_CONF}"
+  [[ $NS =~ ^[A-Za-z0-9_-]{1,32}$ ]] || die "invalid NS in ${SITE_CONF}"
+  local v
+  for v in "$WG_IF" "$VETH_HOST" "$VETH_NS"; do
+    [[ $v =~ ^[A-Za-z0-9_-]{1,15}$ ]] || die "invalid interface name in ${SITE_CONF}"
+  done
+  for v in "$VETH_NET" "$VETH_HOST_IP" "$VETH_NS_IP"; do
+    [[ $v =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]] || die "invalid veth address in ${SITE_CONF}"
+  done
+}
+
+# Write stdin to a world-readable file atomically.
+pub_write() {
+  local file=$1 tmp
+  tmp=$(mktemp "${file}.XXXXXX")
+  cat >"$tmp"
+  chmod 644 "$tmp"
+  mv -f "$tmp" "$file"
+}
+
 notify_user() {
   local key=$1 urgency=$2 title=$3 body=$4
   local uid bus stamp previous state
-  uid=$(id -u magnus 2>/dev/null || echo 1000)
+  uid=$(id -u "$NOTIFY_USER" 2>/dev/null || echo 1000)
   bus=/run/user/${uid}/bus
   mkdir -p "$RUN"
-  stamp=${RUN}/notification-state
-  previous=$(cat "$stamp" 2>/dev/null || true)
-  if [[ $key == connected ]]; then
-    state=connected
-  else
-    state=problem
-  fi
-  if [[ $previous == "$state" ]]; then
-    return 0
-  fi
-  printf '%s\n' "$state" >"${stamp}.tmp"
-  mv -f "${stamp}.tmp" "$stamp"
+  case $key in
+    failover*) ;;
+    *)
+      stamp=${RUN}/notification-state
+      previous=$(cat "$stamp" 2>/dev/null || true)
+      if [[ $key == connected ]]; then
+        state=connected
+      else
+        state=problem
+      fi
+      if [[ $previous == "$state" ]]; then
+        return 0
+      fi
+      printf '%s\n' "$state" >"${stamp}.tmp"
+      mv -f "${stamp}.tmp" "$stamp"
+      ;;
+  esac
   logger -t mullvad-netns -p user.notice -- "${title}: ${body}" || true
   if [[ -S $bus ]]; then
-    runuser -u magnus -- env \
+    runuser -u "$NOTIFY_USER" -- env \
       XDG_RUNTIME_DIR=/run/user/${uid} \
       DBUS_SESSION_BUS_ADDRESS=unix:path=${bus} \
       notify-send -a "Mullvad" -u "$urgency" "$title" "$body" || true
@@ -121,7 +179,7 @@ parse_addresses() {
         if (parts[i] != "") print parts[i]
       }
     }
-  ' "$CONF"
+  ' "$1"
 }
 
 parse_mtu() {
@@ -132,8 +190,9 @@ parse_mtu() {
       print $2
       exit
     }
-  ' "$CONF")
-  printf '%s\n' "${mtu:-1380}"
+  ' "$1")
+  [[ ${mtu:-} =~ ^[0-9]{3,4}$ ]] || mtu=1380
+  printf '%s\n' "$mtu"
 }
 
 install_host_firewall() {
@@ -171,38 +230,176 @@ table inet mullvad_lock {
 EOF
 }
 
+# ---- settings ---------------------------------------------------------------
+
+S_DNS=adguard
+S_FAILOVER=off
+S_SCOPE=city
+
+load_settings() {
+  local k v
+  S_DNS=adguard
+  S_FAILOVER=off
+  S_SCOPE=city
+  [[ -r $SETTINGS ]] || return 0
+  while IFS='=' read -r k v; do
+    case $k in
+      dns)
+        if [[ $v == adguard || $v == mullvad || $v =~ ^block:([1-9]|[1-5][0-9]|6[0-3])$ ]]; then S_DNS=$v; fi ;;
+      failover)
+        if [[ $v == on || $v == off ]]; then S_FAILOVER=$v; fi ;;
+      failover_scope)
+        if [[ $v == city || $v == country ]]; then S_SCOPE=$v; fi ;;
+    esac
+  done <"$SETTINGS"
+}
+
+save_settings() {
+  install -d -m 755 "$LIB"
+  printf 'dns=%s\nfailover=%s\nfailover_scope=%s\n' "$S_DNS" "$S_FAILOVER" "$S_SCOPE" | pub_write "$SETTINGS"
+}
+
+dns_ip() {
+  case $S_DNS in
+    adguard) printf '%s\n' "$LAN_DNS" ;;
+    mullvad) printf '10.64.0.1\n' ;;
+    block:*) printf '100.64.0.%s\n' "${S_DNS#block:}" ;;
+  esac
+}
+
 write_resolv() {
-  mkdir -p "/etc/netns/${NS}"
-  printf 'nameserver %s\n' "$DNS" >"/etc/netns/${NS}/resolv.conf"
+  install -d -m 755 "/etc/netns/${NS}"
+  # In place, so processes that already bind-mounted the file see the change.
+  printf 'nameserver %s\n' "$(dns_ip)" >"/etc/netns/${NS}/resolv.conf"
   chmod 644 "/etc/netns/${NS}/resolv.conf"
 }
+
+# ---- active relay state -----------------------------------------------------
+
+ACTIVE=none
+MODE=single
+ENTRY=
 
 valid_name() {
   [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || return 1
   [[ $1 != *..* && $1 != .* && $1 != *.* ]] || return 1
 }
 
+valid_host() {
+  [[ ${#1} -le 64 && $1 =~ $HOST_RE ]]
+}
+
+in_relay_list() {
+  valid_host "$1" && [[ -f $RELAYS_JSON ]] \
+    && python3 -I "$HELPER" exists --relays "$RELAYS_JSON" "$1" 2>/dev/null
+}
+
 conf_for() {
   printf '%s/%s.conf\n' "$CONF_DIR" "$1"
 }
 
-short_label() {
-  local name=$1 loc num
-  if [[ -z $name || $name == none ]]; then
-    printf 'off\n'
-    return
+load_active() {
+  local line v
+  ACTIVE=$(cat "$ACTIVE_NAME" 2>/dev/null || true)
+  if [[ -z $ACTIVE && -L $CONF ]]; then
+    ACTIVE=$(basename "$(readlink "$CONF")" .conf)
   fi
-  num=${name##*-}
-  loc=${name%%-*}
-  printf '%s-%s\n' "${loc^^}" "$num"
+  if [[ -z $ACTIVE ]] || { ! valid_name "$ACTIVE"; }; then ACTIVE=none; fi
+  MODE=single
+  ENTRY=
+  if [[ -r $STATE ]]; then
+    while IFS='=' read -r line v; do
+      case $line in
+        mode) if [[ $v == multihop ]]; then MODE=multihop; fi ;;
+        entry) if valid_host "$v"; then ENTRY=$v; fi ;;
+      esac
+    done <"$STATE"
+  fi
+  if [[ $MODE == multihop && -z $ENTRY ]]; then MODE=single; fi
 }
 
-refresh_index() {
-  need_root
-  mkdir -p /var/lib/mullvad-netns "$CONF_DIR"
-  find "$CONF_DIR" -maxdepth 1 -type f -name '*.conf' -printf '%f\n' \
-    | sed 's/\.conf$//' | sort >"$INDEX"
-  chmod 644 "$INDEX"
+commit_active() {
+  local host=$1 mode=$2 entry=${3:-}
+  printf '%s\n' "$host" | pub_write "$ACTIVE_NAME"
+  printf 'mode=%s\nentry=%s\n' "$mode" "$entry" | pub_write "$STATE"
+  # Keep v1's mullvad.conf symlink pointing at the active legacy config.
+  if [[ $mode == single && $(resolve_source "$host" || true) == legacy ]]; then
+    ln -sfn "$(conf_for "$host")" "$CONF"
+  fi
+  ACTIVE=$host
+  MODE=$mode
+  ENTRY=$entry
+}
+
+# relay | legacy ; fails when the host is neither.
+resolve_source() {
+  local host=$1
+  if [[ -f $DEVICE ]] && in_relay_list "$host"; then
+    echo relay
+  elif valid_name "$host" && [[ -f $(conf_for "$host") ]]; then
+    echo legacy
+  else
+    return 1
+  fi
+}
+
+label_for() {
+  local name=$1 mode=$2 entry=$3 cc city num
+  if [[ -z $name || $name == none ]]; then
+    printf 'off\n'
+  elif [[ $mode == multihop ]]; then
+    printf '%s→%s\n' "${entry%%-*}" "${name%%-*}" | tr '[:lower:]' '[:upper:]'
+  elif valid_host "$name"; then
+    IFS=- read -r cc city _ num <<<"$name"
+    printf '%s-%s-%s\n' "${cc^^}" "${city^^}" "$num"
+  else
+    printf '%s-%s\n' "${name%%-*}" "${name##*-}" | tr '[:lower:]' '[:upper:]'
+  fi
+}
+
+# Build the wg config for HOST [MODE ENTRY] into a 600 temp file, load it into
+# the namespace's interface, then shred it. The private key only ever lives in
+# that temp file (and the device template).
+apply_peer() {
+  local host=$1 mode=${2:-single} entry=${3:-} src tmp rc=0 iface_src
+  src=$(resolve_source "$host") || { warn "no configuration for ${host}"; return 1; }
+  if [[ $mode == multihop && $src != relay ]]; then
+    warn "multihop needs relays from the relay list"
+    return 1
+  fi
+  mkdir -p "$RUN"
+  chmod 755 "$RUN"
+  tmp=$(mktemp "${RUN}/wg.XXXXXX")
+  if [[ $src == relay ]]; then
+    iface_src=$DEVICE
+    {
+      printf '[Interface]\n'
+      grep -m1 -E '^PrivateKey[[:space:]]*=' "$DEVICE"
+      printf '\n'
+      if [[ $mode == multihop ]]; then
+        python3 -I "$HELPER" peer --relays "$RELAYS_JSON" "$entry" --exit "$host"
+      else
+        python3 -I "$HELPER" peer --relays "$RELAYS_JSON" "$host"
+      fi
+    } >"$tmp" || rc=1
+    grep -q '^PrivateKey' "$tmp" || rc=1
+  else
+    iface_src=$(conf_for "$host")
+    wg-quick strip "$iface_src" >"$tmp" || rc=1
+  fi
+  if (( rc == 0 )); then
+    ip netns exec "$NS" wg setconf "$WG_IF" "$tmp" || rc=1
+  fi
+  shred -u "$tmp" 2>/dev/null || rm -f "$tmp"
+  (( rc == 0 )) || { warn "could not apply peer ${host}"; return 1; }
+  local addr
+  while IFS= read -r addr; do
+    ip -n "$NS" addr replace "$addr" dev "$WG_IF"
+  done < <(parse_addresses "$iface_src")
+  ip -n "$NS" link set "$WG_IF" mtu "$(parse_mtu "$iface_src")"
+  if [[ $src == legacy ]]; then
+    set_keepalive "$iface_src"
+  fi
 }
 
 peer_key() {
@@ -216,6 +413,7 @@ peer_key() {
   ' "$1"
 }
 
+# Legacy configs only: relay peers are generated with PersistentKeepalive.
 set_keepalive() {
   local conf=$1 key
   key=$(peer_key "$conf")
@@ -227,25 +425,108 @@ set_keepalive() {
   fi
 }
 
+# ---- probe, failover, status ------------------------------------------------
+
+PROBE_IP=
+PROBE_COUNTRY=
+PROBE_CITY=
+
 probe_mullvad() {
-  local response
+  local response parsed ok
+  PROBE_IP=
+  PROBE_COUNTRY=
+  PROBE_CITY=
   response=$(ip netns exec "$NS" curl -4 --connect-timeout 2 --max-time 4 -fsS \
     https://am.i.mullvad.net/json 2>/dev/null) || return 1
-  printf '%s\n' "$response" | python3 -c \
-    'import json, sys; sys.exit(0 if json.load(sys.stdin).get("mullvad_exit_ip") is True else 1)' \
-    2>/dev/null
+  parsed=$(printf '%s\n' "$response" | python3 -I "$HELPER" probe-parse 2>/dev/null) || return 1
+  IFS='|' read -r ok PROBE_IP PROBE_COUNTRY PROBE_CITY <<<"$parsed"
+  [[ $ok == 1 ]]
+}
+
+FO_DIR=${RUN}/failover
+
+incident_clear() {
+  rm -f "${RUN}/failover.tried" "${RUN}/failover.count" "${RUN}/failover.limit"
+}
+
+failover_note() {
+  if [[ $# -gt 0 ]]; then
+    printf '%s\n' "$1" >"${RUN}/failover.note"
+    chmod 644 "${RUN}/failover.note"
+  else
+    cat "${RUN}/failover.note" 2>/dev/null || true
+  fi
+}
+
+switch_to() {
+  local host=$1 mode=$2 entry=${3:-}
+  apply_peer "$host" "$mode" "$entry" || return 1
+  commit_active "$host" "$mode" "$entry"
+  date +%s >"$RUN/wait_from"
+}
+
+# Called after the 3-failure debounce. Returns 0 if it switched relays.
+maybe_failover() {
+  local count next rc from tried
+  load_settings
+  [[ $S_FAILOVER == on ]] || return 1
+  if [[ $MODE == multihop ]]; then
+    failover_note "unsupported-multihop"
+    return 1
+  fi
+  from=$ACTIVE
+  grep -qxF "$from" "${RUN}/failover.tried" 2>/dev/null || printf '%s\n' "$from" >>"${RUN}/failover.tried"
+  count=$(cat "${RUN}/failover.count" 2>/dev/null || echo 0)
+  [[ $count =~ ^[0-9]+$ ]] || count=0
+  if (( count >= MAX_FAILOVERS )); then
+    if [[ ! -e ${RUN}/failover.limit ]]; then
+      : >"${RUN}/failover.limit"
+      failover_note "limit-reached"
+      log "failover stopped after ${MAX_FAILOVERS} switches"
+      notify_user failover-limit critical "Mullvad failover gave up" "Switched relays ${MAX_FAILOVERS} times and the tunnel still fails. Automatic failover has stopped until connectivity returns."
+    fi
+    return 1
+  fi
+  tried=$(paste -sd, "${RUN}/failover.tried")
+  rc=0
+  next=$(python3 -I "$HELPER" failover-pick --relays "$RELAYS_JSON" --current "$from" \
+    --scope "$S_SCOPE" --exclude "$tried" 2>/dev/null) || rc=$?
+  if (( rc != 0 )) || ! valid_host "$next"; then
+    if [[ ! -e ${RUN}/failover.limit ]]; then
+      : >"${RUN}/failover.limit"
+      failover_note "no-candidate"
+      log "failover found no candidate relay for ${from} (scope ${S_SCOPE})"
+      notify_user failover-limit critical "Mullvad failover has no relay left" "No untried active relay is available (scope: ${S_SCOPE}). The tunnel is still failing."
+    fi
+    return 1
+  fi
+  count=$((count + 1))
+  printf '%s\n' "$count" >"${RUN}/failover.count"
+  if switch_to "$next" single ""; then
+    failover_note "switched:${from}:${next}:$(date +%s)"
+    log "failover ${count}/${MAX_FAILOVERS}: ${from} -> ${next}"
+    notify_user failover normal "Mullvad switched relay" "${from} stopped passing traffic. Now using ${next} (switch ${count} of ${MAX_FAILOVERS})."
+    return 0
+  fi
+  warn "failover to ${next} failed"
+  return 1
 }
 
 write_status() {
   local name state age label hs now netns healthy reason wait_from notification_failures
+  local mode entry country city exit_ip rel_fetched info
   mkdir -p "$RUN"
   chmod 755 "$RUN"
-  name=$(cat "$ACTIVE_NAME" 2>/dev/null || echo none)
+  load_settings
+  load_active
   state=down
   age=-1
   netns=none
   healthy=no
   reason=down
+  PROBE_IP=
+  PROBE_COUNTRY=
+  PROBE_CITY=
   if have_ns; then
     state=up
     netns=$(ip netns exec "$NS" readlink /proc/self/ns/net 2>/dev/null || echo none)
@@ -266,31 +547,18 @@ write_status() {
       reason=connectivity-failed
     fi
   fi
-  label=$(short_label "$name")
-  umask 022
-  cat >"$STATUS" <<EOF
-name=$name
-label=$label
-state=$state
-handshake_age=$age
-netns=$netns
-healthy=$healthy
-reason=$reason
-dns=$DNS
-EOF
-  chmod 644 "$STATUS"
   notification_failures=${RUN}/connectivity-failed-count
   case $reason in
     ok)
       rm -f "$notification_failures"
-      notify_user connected normal "Mullvad connected" "Chrome's VPN tunnel is ready on ${label}. The bar shows the current connection."
+      incident_clear
       ;;
     checking-connectivity)
       rm -f "$notification_failures"
       ;;
     down)
       rm -f "$notification_failures"
-      notify_user down critical "Mullvad namespace is down" "Chrome will not start through the VPN. The rest of the machine is unchanged. See journalctl -t mullvad-netns."
+      incident_clear
       ;;
     connectivity-failed)
       local failure_count first_failure
@@ -310,38 +578,70 @@ EOF
       printf '%s %s\n' "$failure_count" "$first_failure" >"$notification_failures"
       if (( failure_count >= 3 && $(date +%s) - first_failure >= 10 )); then
         notify_user connectivity-failed critical "Mullvad connectivity check failed" "Chrome's VPN namespace failed three consecutive checks, five seconds apart. The bar will update when connectivity returns. See journalctl -t mullvad-netns."
+        if maybe_failover; then
+          rm -f "$notification_failures"
+          healthy=waiting
+          reason=checking-connectivity
+          PROBE_IP=
+        fi
       fi
       ;;
   esac
+  name=$ACTIVE
+  mode=$MODE
+  entry=$ENTRY
+  label=$(label_for "$name" "$mode" "$entry")
+  country=
+  city=
+  if [[ -r $RELAYS_TSV && $name != none ]]; then
+    info=$(awk -F'\t' -v h="$name" '$1 == h { print $3 "|" $5; exit }' "$RELAYS_TSV" 2>/dev/null || true)
+    if [[ -n $info ]]; then
+      country=${info%%|*}
+      city=${info#*|}
+    fi
+  fi
+  [[ -n $country ]] || country=$PROBE_COUNTRY
+  [[ -n $city ]] || city=$PROBE_CITY
+  exit_ip=$PROBE_IP
+  rel_fetched=$(awk -F'\t' 'NR == 1 && match($2, /^fetched=[0-9]+$/) { sub(/^fetched=/, "", $2); print $2 }' "$RELAYS_TSV" 2>/dev/null || true)
+  {
+    printf 'name=%s\n' "$name"
+    printf 'label=%s\n' "$label"
+    printf 'state=%s\n' "$state"
+    printf 'handshake_age=%s\n' "$age"
+    printf 'netns=%s\n' "$netns"
+    printf 'healthy=%s\n' "$healthy"
+    printf 'reason=%s\n' "$reason"
+    printf 'dns=%s\n' "$(dns_ip)"
+    printf 'mode=%s\n' "$mode"
+    printf 'entry=%s\n' "$entry"
+    printf 'country=%s\n' "$country"
+    printf 'city=%s\n' "$city"
+    printf 'exit_ip=%s\n' "$exit_ip"
+    printf 'dns_mode=%s\n' "$S_DNS"
+    printf 'failover=%s\n' "$S_FAILOVER"
+    printf 'failover_scope=%s\n' "$S_SCOPE"
+    printf 'failover_note=%s\n' "$(failover_note)"
+    printf 'relays_fetched=%s\n' "${rel_fetched:-0}"
+  } | pub_write "$STATUS"
+  if [[ $reason == ok ]]; then
+    notify_user connected normal "Mullvad connected" "Chrome's VPN tunnel is ready on ${label}. The bar shows the current connection."
+  elif [[ $reason == down ]]; then
+    notify_user down critical "Mullvad namespace is down" "Chrome will not start through the VPN. The rest of the machine is unchanged. See journalctl -t mullvad-netns."
+  fi
 }
 
-activate_name() {
-  local name=$1 conf
-  valid_name "$name" || die "invalid server name: ${name}"
-  conf=$(conf_for "$name")
-  [[ -f $conf ]] || die "no config for ${name}"
-  printf '%s\n' "$name" >"$ACTIVE_NAME"
-  chmod 644 "$ACTIVE_NAME"
-  ln -sfn "$conf" "$CONF"
-}
-
-apply_peer() {
-  local conf=$1
-  mkdir -p "$RUN"
-  chmod 755 "$RUN"
-  wg-quick strip "$conf" >"${RUN}/wg.conf"
-  chmod 600 "${RUN}/wg.conf"
-  ip netns exec "$NS" wg setconf "$WG_IF" "${RUN}/wg.conf"
-  shred -u "${RUN}/wg.conf" 2>/dev/null || rm -f "${RUN}/wg.conf"
-  local addr
-  while IFS= read -r addr; do
-    ip -n "$NS" addr replace "$addr" dev "$WG_IF"
-  done < <(parse_addresses)
-}
+# ---- commands ---------------------------------------------------------------
 
 up() {
   need_root
-  [[ -f $CONF ]] || die "missing ${CONF}. Generate it from https://mullvad.net/account/wireguard-config and do not paste the private key into chat."
+  load_settings
+  load_active
+  [[ $ACTIVE != none ]] || die "no active server; run 'use <hostname>' or import-key first"
+  if [[ ! -f $DEVICE && ! -f $(conf_for "$ACTIVE") ]]; then
+    die "missing ${DEVICE}; run: mullvad-netns import-key ${CONF}"
+  fi
+  resolve_source "$ACTIVE" >/dev/null || die "no configuration for ${ACTIVE}"
   local iface
   iface=$(lan_if)
   [[ -n $iface ]] || die "no route to ${LAN}; is ethernet up?"
@@ -369,22 +669,11 @@ up() {
     ufw route allow in on "$VETH_HOST" out on "$iface" to "$LAN" comment mullvad-netns-lan || true
   fi
 
-  # Birth the WireGuard device in the root namespace so ciphertext uses enp*.
+  # Birth the WireGuard device in the root namespace so ciphertext uses the uplink.
   ip link add "$WG_IF" type wireguard
   ip link set "$WG_IF" netns "$NS"
-  mkdir -p "$RUN"
-  chmod 755 "$RUN"
-  wg-quick strip "$CONF" >"${RUN}/wg.conf"
-  chmod 600 "${RUN}/wg.conf"
-  ip netns exec "$NS" wg setconf "$WG_IF" "${RUN}/wg.conf"
-  shred -u "${RUN}/wg.conf" 2>/dev/null || rm -f "${RUN}/wg.conf"
-
-  local addr
-  while IFS= read -r addr; do
-    ip -n "$NS" addr add "$addr" dev "$WG_IF"
-  done < <(parse_addresses)
-  ip -n "$NS" link set "$WG_IF" mtu "$(parse_mtu)" up
-  set_keepalive "$CONF"
+  apply_peer "$ACTIVE" "$MODE" "$ENTRY"
+  ip -n "$NS" link set "$WG_IF" up
 
   install_ns_firewall
   ip -n "$NS" route add default dev "$WG_IF"
@@ -393,38 +682,101 @@ up() {
   fi
   ip -n "$NS" route add "$LAN" via "${VETH_HOST_IP%/*}"
   date +%s >"$RUN/wait_from"
+  incident_clear
+  rm -f "${RUN}/failover.note"
+  trap - ERR
 
   write_status
-  log "namespace ${NS} is up on $(cat "$ACTIVE_NAME" 2>/dev/null || echo unknown). Host default route was not changed."
-  log "LAN ${LAN} is reachable from the namespace via ${iface}. DNS is ${DNS}."
+  log "namespace ${NS} is up on ${ACTIVE}. Host default route was not changed."
+  log "LAN ${LAN} is reachable from the namespace via ${iface}. DNS is $(dns_ip)."
+}
+
+# Switch (or start) on a validated target.
+go() {
+  local host=$1 mode=$2 entry=${3:-}
+  if ! have_ns; then
+    commit_active "$host" "$mode" "$entry"
+    up
+    return
+  fi
+  switch_to "$host" "$mode" "$entry" || die "could not switch to ${host}"
+  incident_clear
+  rm -f "${RUN}/failover.note"
+  write_status
+  log "switched to ${host}${entry:+ via ${entry}} without leaving the namespace"
 }
 
 use_server() {
   need_root
   local name=$1
-  [[ -n $name ]] || die "usage: mullvad-netns use <server>"
-  activate_name "$name"
-  refresh_index
+  if in_relay_list "$name" && [[ -f $DEVICE ]]; then
+    python3 -I "$HELPER" peer --relays "$RELAYS_JSON" "$name" >/dev/null || die "relay ${name} is not usable"
+  elif valid_name "$name" && [[ -f $(conf_for "$name") ]]; then
+    refresh_index
+  else
+    die "unknown server: ${name}"
+  fi
+  go "$name" single ""
+}
+
+use_location() {
+  need_root
+  local loc=$1 host
+  [[ $loc =~ $LOC_RE ]] || die "invalid location: ${loc}"
+  [[ -f $RELAYS_JSON && -f $DEVICE ]] || die "relay list or device key missing; run relays-refresh and import-key"
+  host=$(python3 -I "$HELPER" pick --relays "$RELAYS_JSON" "$loc") || die "no active relay in ${loc}"
+  valid_host "$host" || die "relay helper returned an invalid hostname"
+  go "$host" single ""
+}
+
+multihop() {
+  need_root
+  local entry=$1 exit_h=$2
+  valid_host "$entry" || die "invalid entry hostname"
+  valid_host "$exit_h" || die "invalid exit hostname"
+  [[ $entry != "$exit_h" ]] || die "entry and exit must differ"
+  [[ -f $DEVICE ]] || die "device key missing; run import-key"
+  in_relay_list "$entry" || die "unknown relay: ${entry}"
+  in_relay_list "$exit_h" || die "unknown relay: ${exit_h}"
+  python3 -I "$HELPER" peer --relays "$RELAYS_JSON" "$entry" --exit "$exit_h" >/dev/null \
+    || die "multihop ${entry} -> ${exit_h} is not possible"
+  go "$exit_h" multihop "$entry"
+}
+
+reconnect() {
+  need_root
+  load_active
+  [[ $ACTIVE != none ]] || die "no active server"
   if ! have_ns; then
     up
     return
   fi
-  apply_peer "$(conf_for "$name")"
-  set_keepalive "$(conf_for "$name")"
-  date +%s >"$RUN/wait_from"
+  switch_to "$ACTIVE" "$MODE" "$ENTRY" || die "could not reapply ${ACTIVE}"
+  incident_clear
   write_status
-  log "switched to ${name} without leaving the namespace"
+  log "reapplied ${ACTIVE}"
 }
 
 cycle() {
   need_root
-  local dir=${1:-next} cur idx=0 i n
+  local dir=$1 cur idx=0 i n next
+  load_active
+  if [[ $MODE == multihop ]]; then
+    die "cycle is not available in multihop mode"
+  fi
+  if [[ $ACTIVE != none ]] && in_relay_list "$ACTIVE" && [[ -f $DEVICE ]]; then
+    next=$(python3 -I "$HELPER" cycle --relays "$RELAYS_JSON" --current "$ACTIVE" "$dir") \
+      || die "no other active relay in this city"
+    valid_host "$next" || die "relay helper returned an invalid hostname"
+    go "$next" single ""
+    return
+  fi
+  # Legacy per-server configs.
   local -a names
   mapfile -t names < <(list_servers)
   ((${#names[@]})) || die "no servers installed"
-  cur=$(cat "$ACTIVE_NAME" 2>/dev/null || echo "")
   for i in "${!names[@]}"; do
-    if [[ ${names[$i]} == "$cur" ]]; then
+    if [[ ${names[$i]} == "$ACTIVE" ]]; then
       idx=$i
       break
     fi
@@ -443,8 +795,19 @@ down() {
   cleanup_links
   restore_forward
   rm -f "$RUN/wait_from"
+  incident_clear
+  rm -f "${RUN}/failover.note"
+  load_settings
   write_status
   log "namespace ${NS} removed."
+}
+
+refresh_index() {
+  need_root
+  install -d -m 755 "$LIB"
+  [[ -d $CONF_DIR ]] || return 0
+  find "$CONF_DIR" -maxdepth 1 -type f -name '*.conf' -printf '%f\n' \
+    | sed 's/\.conf$//' | sort | pub_write "$INDEX"
 }
 
 list_servers() {
@@ -453,7 +816,100 @@ list_servers() {
     return
   fi
   find "$CONF_DIR" -maxdepth 1 -type f -name '*.conf' -printf '%f\n' 2>/dev/null \
-    | sed 's/\.conf$//' | sort
+    | sed 's/\.conf$//' | sort || true
+}
+
+set_dns() {
+  need_root
+  local mode=$1
+  [[ $mode == adguard || $mode == mullvad || $mode =~ ^block:([1-9]|[1-5][0-9]|6[0-3])$ ]] \
+    || die "dns must be adguard, mullvad or block:<1-63>"
+  load_settings
+  S_DNS=$mode
+  save_settings
+  if have_ns; then
+    write_resolv
+    write_status
+  fi
+  log "dns mode is ${S_DNS} ($(dns_ip))"
+}
+
+set_failover() {
+  need_root
+  [[ $1 == on || $1 == off ]] || die "failover must be on or off"
+  load_settings
+  S_FAILOVER=$1
+  save_settings
+  incident_clear
+  if have_ns; then write_status; fi
+  log "failover is ${S_FAILOVER}"
+}
+
+set_scope() {
+  need_root
+  [[ $1 == city || $1 == country ]] || die "failover-scope must be city or country"
+  load_settings
+  S_SCOPE=$1
+  save_settings
+  if have_ns; then write_status; fi
+  log "failover scope is ${S_SCOPE}"
+}
+
+# Extract PrivateKey, Address and MTU from a Mullvad .conf into the device template.
+import_key() {
+  need_root
+  local arg=$1 real owner mode key addrs mtu tmp
+  [[ $arg == /etc/wireguard/* && $arg != *..* ]] || die "import-key: path must be under /etc/wireguard"
+  real=$(realpath -e -- "$arg" 2>/dev/null) || die "import-key: cannot read ${arg}"
+  [[ $real == /etc/wireguard/* ]] || die "import-key: ${arg} resolves outside /etc/wireguard"
+  [[ -f $real ]] || die "import-key: not a regular file"
+  owner=$(stat -c '%u' -- "$real")
+  mode=$(stat -c '%a' -- "$real")
+  [[ $owner == 0 ]] || die "import-key: file must be owned by root"
+  (( (8#$mode & 8#022) == 0 )) || die "import-key: file must not be group or world writable"
+  key=$(awk -F= '/^[[:space:]]*PrivateKey[[:space:]]*=/ { v = substr($0, index($0, "=") + 1); gsub(/[[:space:]]/, "", v); print v; exit }' "$real")
+  [[ $key =~ ^[A-Za-z0-9+/]{43}=$ ]] || die "import-key: no valid PrivateKey found"
+  addrs=$(awk -F= '/^[[:space:]]*Address[[:space:]]*=/ { v = substr($0, index($0, "=") + 1); gsub(/[[:space:]]/, "", v); print v; exit }' "$real")
+  [[ $addrs =~ ^[0-9a-fA-F:./,]+$ ]] || die "import-key: no valid Address found"
+  mtu=$(parse_mtu "$real")
+  tmp=$(mktemp /etc/wireguard/.mullvad-device.XXXXXX)
+  chmod 600 "$tmp"
+  printf '[Interface]\nPrivateKey = %s\nAddress = %s\nMTU = %s\n' "$key" "$addrs" "$mtu" >"$tmp"
+  chown root:root "$tmp"
+  mv -f "$tmp" "$DEVICE"
+  key=
+  log "device template written to ${DEVICE} (mode 600)"
+}
+
+fetch_feed() {
+  local via=$1 url=$2 out=$3
+  local -a pre=()
+  [[ $via == ns ]] && pre=(ip netns exec "$NS")
+  "${pre[@]}" curl -4 --proto =https --proto-redir =https --max-filesize 5M \
+    --connect-timeout 5 --max-time 20 -fsS -o "$out" -- "$url" 2>/dev/null
+}
+
+relays_refresh() {
+  need_root
+  local tmpd via got=no rc=0
+  install -d -m 755 "$LIB"
+  mkdir -p "$RUN"
+  tmpd=$(mktemp -d "${RUN}/relays.XXXXXX")
+  for via in ns host; do
+    [[ $via == host ]] || have_ns || continue
+    if fetch_feed "$via" "$FEED_V2" "${tmpd}/v2.json" && fetch_feed "$via" "$FEED_WWW" "${tmpd}/www.json"; then
+      got=$via
+      break
+    fi
+  done
+  if [[ $got == no ]]; then
+    rm -rf "$tmpd"
+    die "relays-refresh: download failed; keeping previous list"
+  fi
+  python3 -I "$HELPER" merge --v2 "${tmpd}/v2.json" --www "${tmpd}/www.json" --out-dir "$LIB" >/dev/null || rc=$?
+  rm -rf "$tmpd"
+  (( rc == 0 )) || die "relays-refresh: validation failed; keeping previous list"
+  log "relay list refreshed via ${got}"
 }
 
 status() {
@@ -468,13 +924,15 @@ status() {
   ip -n "$NS" route
   ip -n "$NS" -6 route
   echo "--- wireguard ---"
-  ip netns exec "$NS" wg show
+  # wg show prints the peer and public key but never the private key.
+  ip netns exec "$NS" wg show "$WG_IF" | grep -v -i 'private'
   echo "--- host default ---"
   ip -4 route show default
 }
 
 check() {
   need_root
+  load_settings
   have_ns || die "namespace is down"
   echo "--- host ---"
   curl -4 --max-time 20 -fsS https://am.i.mullvad.net/json || echo "host check failed"
@@ -482,26 +940,81 @@ check() {
   echo "--- namespace ---"
   ip netns exec "$NS" curl -4 --max-time 20 -fsS https://am.i.mullvad.net/json || echo "namespace check failed"
   echo
-  echo "--- namespace DNS via AdGuard ---"
-  ip netns exec "$NS" dig +time=3 +tries=1 @"$DNS" mullvad.net || echo "AdGuard lookup failed"
+  echo "--- namespace DNS (${S_DNS}, $(dns_ip)) ---"
+  ip netns exec "$NS" dig +time=3 +tries=1 @"$(dns_ip)" mullvad.net || echo "DNS lookup failed"
 }
 
 usage() {
-  echo "Usage: $0 up|down|status|check|list|refresh|use <server>|cycle [next|prev]" >&2
+  cat >&2 <<'EOF'
+Usage: mullvad-netns <command>
+  up | down | reconnect | status | check | list | publish
+  use <hostname|legacy-name> | use-location <cc[-city]> | multihop <entry> <exit>
+  cycle next|prev | relays-refresh | import-key <file under /etc/wireguard>
+  set dns adguard|mullvad|block:<1-63> | set failover on|off | set failover-scope city|country
+EOF
   exit 2
 }
 
-cmd=${1:-}
-case "$cmd" in
-  up) up ;;
-  down) down ;;
-  status) status ;;
-  check) check ;;
-  list) list_servers ;;
-  publish) need_root; write_status ;;
-  notify-failed) need_root; notify_user boot-failed critical "Mullvad did not start" "The Chrome tunnel failed after retries. Your normal connection is unchanged. See journalctl -u mullvad-netns.service." ;;
-  refresh) refresh_index ;;
-  use) use_server "${2:-}" ;;
-  cycle) cycle "${2:-next}" ;;
-  *) usage ;;
-esac
+take_lock() {
+  mkdir -p "$RUN"
+  chmod 755 "$RUN"
+  exec 9>"${RUN}/lock"
+  flock -w 120 9 || die "another mullvad-netns command is running"
+}
+
+ensure_settings() {
+  [[ -f $SETTINGS ]] || { load_settings; save_settings; }
+}
+
+nargs() {
+  # nargs <expected> <actual>
+  [[ $1 -eq $2 ]] || usage
+}
+
+main() {
+  local cmd=${1:-}
+  [[ -n $cmd ]] || usage
+  need_root
+  load_site_conf
+  install -d -m 755 "$LIB" 2>/dev/null || true
+  case $cmd in
+    up) nargs 1 $#; take_lock; ensure_settings; up ;;
+    down) nargs 1 $#; take_lock; down ;;
+    reconnect) nargs 1 $#; take_lock; ensure_settings; reconnect ;;
+    status) nargs 1 $#; status ;;
+    check) nargs 1 $#; check ;;
+    list) nargs 1 $#; list_servers ;;
+    publish)
+      nargs 1 $#
+      mkdir -p "$RUN"; chmod 755 "$RUN"
+      exec 9>"${RUN}/lock"
+      flock -n 9 || exit 0
+      ensure_settings
+      write_status
+      ;;
+    notify-failed) nargs 1 $#; notify_user boot-failed critical "Mullvad did not start" "The Chrome tunnel failed after retries. Your normal connection is unchanged. See journalctl -u mullvad-netns.service." ;;
+    refresh) nargs 1 $#; refresh_index ;;
+    use) nargs 2 $#; take_lock; ensure_settings; use_server "$2" ;;
+    use-location) nargs 2 $#; take_lock; ensure_settings; use_location "$2" ;;
+    multihop) nargs 3 $#; take_lock; ensure_settings; multihop "$2" "$3" ;;
+    cycle)
+      nargs 2 $#
+      [[ $2 == next || $2 == prev ]] || usage
+      take_lock; ensure_settings; cycle "$2" ;;
+    relays-refresh) nargs 1 $#; relays_refresh ;;
+    import-key) nargs 2 $#; take_lock; import_key "$2" ;;
+    set)
+      [[ $# -ge 3 ]] || usage
+      take_lock
+      case $2 in
+        dns) nargs 3 $#; set_dns "$3" ;;
+        failover) nargs 3 $#; set_failover "$3" ;;
+        failover-scope) nargs 3 $#; set_scope "$3" ;;
+        *) usage ;;
+      esac
+      ;;
+    *) usage ;;
+  esac
+}
+
+main "$@"
