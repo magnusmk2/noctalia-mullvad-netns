@@ -1,0 +1,50 @@
+name: Validate source
+
+on:
+  push:
+    branches:
+      - "**"
+    tags-ignore:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Validate catalog and publication files
+        run: |
+          python3 -I -B scripts/check_project.py
+          git diff --check
+      - name: Luau tests
+        run: |
+          if [ -d mullvad-netns/tests ]; then
+            sudo apt-get install -y --no-install-recommends luau
+            for t in mullvad-netns/tests/*_test.luau; do luau "$t"; done
+          else
+            echo "no mullvad-netns/tests yet; skipping"
+          fi
+      - name: Backend tests
+        run: |
+          if [ -d backend/tests ]; then
+            python3 -I -m unittest discover backend/tests
+          else
+            echo "no backend/tests yet; skipping"
+          fi
