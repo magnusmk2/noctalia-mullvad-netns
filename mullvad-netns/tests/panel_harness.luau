@@ -10,6 +10,7 @@ local pings = { active = 0, peak = 0 }
 local errors = {} -- notifyError calls
 local tree = nil
 local frameTicks = false
+local tickCount = 0
 local bar = { glyph = nil, text = nil, color = nil, glyphColor = nil, tooltip = nil, intervals = {} }
 
 local function runQueue()
@@ -20,6 +21,7 @@ local function runQueue()
       local job = table.remove(reads.queue, 1)
       job()
     elseif frameTicks and onFrameTick ~= nil then
+      tickCount += 1
       onFrameTick(16)
     else
       break
@@ -112,6 +114,7 @@ H = {
   errors = errors,
   bar = bar,
   flush = runQueue,
+  ticks = function() return tickCount end,
   tree = function() return tree end,
   -- Default command result; cases replace it to simulate output or failure.
   respond = function(_argv) return { exitCode = 0, stdout = "", stderr = "", timedOut = false } end,

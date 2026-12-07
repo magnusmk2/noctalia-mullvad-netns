@@ -9,7 +9,10 @@ local SETTINGS_PATH = "/var/lib/mullvad-netns/settings"
 local RELAYS_PATH = "/var/lib/mullvad-netns/relays.tsv"
 
 local VIEWS = { "locations", "favourites", "settings" }
-local PARSE_ROWS = 150 -- relay rows parsed per frame tick
+-- A host callback has a tiny CPU budget (about 0.2 ms of work), so relay parsing and
+-- the tree filter run a few rows per frame tick; nothing here is O(file) per callback.
+local PARSE_ROWS = 20 -- relay rows parsed per frame tick
+local TREE_ROWS = 60 -- relays filtered into the tree per frame tick
 local MAX_PING = 4
 local MAX_PICK = 6
 local AUTO_EXPAND_LIMIT = 60 -- with a search, cities open by themselves up to this many servers
@@ -41,9 +44,14 @@ local byHost = {}
 local cityNames = {}
 local countryNames = {}
 local providers = {}
+local cityRelays = {}
 local relayFetched = nil
 local relayError = nil
 local parseJob = nil
+local treeJob = nil -- incremental tree build for treeSig
+local treeSig = nil
+local treeCountries = nil -- last finished tree (may be stale while a new one builds)
+local relayGen = 0
 local favourites = {}
 local recents = {}
 local dataDir = nil
@@ -100,36 +108,49 @@ local function readFiles(paths, onEach, onDone, isCurrent)
   pump()
 end
 
+local function updateTick()
+  panel.setNeedsFrameTick(parseJob ~= nil or treeJob ~= nil)
+end
+
 local function finishParse()
   local job = parseJob
   parseJob = nil
-  panel.setNeedsFrameTick(false)
-  if job == nil then return end
+  if job == nil then
+    updateTick()
+    return
+  end
   local result = job.result
   if result.error ~= nil then
     relayError = result.error
+    updateTick()
     render()
     return
   end
   relayError = nil
   relays = result.relays
   relayFetched = result.fetched
-  byHost, cityNames, countryNames = {}, {}, {}
-  for _, r in ipairs(relays) do
-    byHost[r.hostname] = r
-    cityNames[r.cc .. "-" .. r.cityCode] = r.city .. ", " .. r.country
-    countryNames[r.cc] = r.country
-  end
-  providers = R.providers(relays)
+  byHost, cityNames, countryNames = job.byHost, job.cityNames, job.countryNames
+  providers = R.jobProviders(job)
+  cityRelays = job.cityRelays
+  relayGen += 1
+  updateTick()
   render()
 end
 
 function onFrameTick(_dt)
-  if parseJob == nil then
-    panel.setNeedsFrameTick(false)
-    return
+  if parseJob ~= nil then
+    if R.stepParse(parseJob, PARSE_ROWS) then finishParse() end
+  elseif treeJob ~= nil then
+    local job = treeJob
+    if R.stepTree(job, TREE_ROWS) then
+      treeJob = nil
+      treeCountries = job.countries
+      updateTick()
+      render()
+    end
+  else
+    updateTick()
   end
-  if R.stepParse(parseJob, PARSE_ROWS) then finishParse() end
 end
 
 local function loadRelays()
@@ -138,7 +159,7 @@ local function loadRelays()
     if parseJob.done then
       finishParse()
     else
-      panel.setNeedsFrameTick(true)
+      updateTick()
       render()
     end
   end, function() end, function() return true end)
@@ -581,22 +602,33 @@ local function locationsView()
   elseif #relays == 0 then
     table.insert(rows, ui.label({ text = relayError and tr("locations.unreadable") or tr("locations.empty"), color = "on_surface_variant", maxLines = 3 }))
   else
-    local tree = R.buildTree(relays, currentFilter())
+    local f = currentFilter()
+    local sig = table.concat({ relayGen, f.query or "", tostring(f.ownedOnly), tostring(f.activeOnly), f.provider or "" }, "\1")
+    if sig ~= treeSig then
+      treeSig = sig
+      treeJob = R.beginTree(relays, f)
+      updateTick()
+    end
+    local tree = treeCountries
+    if tree == nil then
+      table.insert(rows, labelNode(tr("locations.loading"), 12, "on_surface_variant"))
+      tree = {}
+    end
     local shown = 0
     for _, c in ipairs(tree) do shown += c.count end
-    if #tree == 0 then
+    if #tree == 0 and treeCountries ~= nil and treeJob == nil then
       table.insert(rows, labelNode(tr("no_match"), 12, "on_surface_variant"))
     end
     local searching = query ~= ""
+    local currentCc = {}
+    for _, host in ipairs({ status.name or "", status.exit or "" }) do
+      local r = byHost[host]
+      if r ~= nil and isCurrentServer(host) then currentCc[r.cc] = true end
+    end
     for _, country in ipairs(tree) do
       local openCountry = expandedCountry[country.code]
       if openCountry == nil then openCountry = searching end
-      local currentCountry = false
-      for _, city in ipairs(country.cities) do
-        for _, r in ipairs(city.relays) do
-          if isCurrentServer(r.hostname) then currentCountry = true end
-        end
-      end
+      local currentCountry = currentCc[country.code] == true
       table.insert(rows, ui.row({ key = "country-" .. country.code, align = "center", gap = 2 }, {
         ui.button({
           key = "toggle-country-" .. country.code,
@@ -683,11 +715,7 @@ local function favouritesView()
       local title = cityNames[rest] or countryNames[rest] or string.upper(rest)
       local fastest = nil
       if kind == "city" then
-        local list = {}
-        for _, r in ipairs(relays) do
-          if r.cc .. "-" .. r.cityCode == rest then table.insert(list, r) end
-        end
-        fastest = R.fastest(list, latency, now())
+        fastest = R.fastest(cityRelays[rest] or {}, latency, now())
       end
       local actions = {
         starButton("star-fav-" .. key, key),
@@ -741,7 +769,7 @@ local function relayPicker(prefix, text, onQuery, selected, onPick, needMultihop
     local count = 0
     for _, r in ipairs(relays) do
       if count < MAX_PICK and r.active and (not needMultihop or r.multihop)
-        and (has(r.hostname, needle) or has(r.city, needle) or has(r.country, needle)) then
+        and string.find(r.pick, needle, 1, true) ~= nil then
         count += 1
         table.insert(nodes, ui.button({
           key = prefix .. "-pick-" .. r.hostname,

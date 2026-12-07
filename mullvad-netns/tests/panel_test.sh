@@ -13,6 +13,9 @@ build() { # script cases
     echo 'RELAYS_TSV = [==['
     cat "$dir/tests/fixtures/relays.tsv"
     echo ']==]'
+    echo 'RELAYS_FULL_TSV = [==['
+    cat "$dir/tests/fixtures/relays_full.tsv"
+    echo ']==]'
     echo 'local __relays = (function()'
     grep -v '^--!strict' "$dir/relays.luau" | sed 's/^export type/type/'
     echo 'end)()'

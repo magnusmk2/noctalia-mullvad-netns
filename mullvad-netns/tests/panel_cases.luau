@@ -108,18 +108,24 @@ check("expand state kept across renders", H.byKey("city-nl-ams"), nil)
 H.clickKey("toggle-country-nl")
 check("inactive hidden by default", H.byKey("srv-nl-ams-wg-005"), nil)
 H.find(function(n) return n.props.key == "filter-inactive-toggle" end).props.onChange("true")
+H.flush()
 check("show inactive reveals relay", H.byKey("srv-nl-ams-wg-005") ~= nil, true)
 check("inactive relay cannot connect", H.byKey("cmd-srv-nl-ams-wg-005").props.enabled, false)
 H.byKey("filter-inactive-toggle").props.onChange("false")
+H.flush()
 H.byKey("filter-owned-toggle").props.onChange("true")
+H.flush()
 check("owned only hides rented", H.byKey("srv-nl-ams-wg-004"), nil)
 check("owned only keeps owned", H.byKey("srv-nl-ams-wg-001") ~= nil, true)
 H.byKey("filter-owned-toggle").props.onChange("false")
+H.flush()
 local providerSelect = H.byKey("filter-provider")
 providerSelect.props.onChange("0", "Blix")
 H.flush()
+H.flush()
 check("provider filter", H.byKey("country-ie"), nil)
 H.byKey("filter-provider").props.onChange("0", "filters.all_providers")
+H.flush()
 check("provider cleared", H.byKey("country-ie") ~= nil, true)
 check("current server highlighted", H.byKey("cmd-srv-nl-ams-wg-001").props.variant, "primary")
 
@@ -332,6 +338,55 @@ for _, cmd in ipairs(H.commands) do
 end
 check("every command came from commandFor (" .. offender .. ")", allowed, true)
 check("reads stayed within 4 in flight", H.reads.peak <= 4, true)
+
+-- Real-size relay list (558 rows): the host kills a callback that exceeds its CPU
+-- budget, so no callback may do O(file) work. Parse and tree build run in bounded steps.
+do
+  local rows = 558
+  local maxParse, maxTree, beginRows, firstRows = 0, 0, 0, nil
+  local origBegin, origStep, origTreeStep = __relays.beginParse, __relays.stepParse, __relays.stepTree
+  __relays.beginParse = function(text)
+    local job = origBegin(text)
+    beginRows = math.max(beginRows, #job.result.relays)
+    return job
+  end
+  __relays.stepParse = function(job, n)
+    local done = origStep(job, n)
+    maxParse = math.max(maxParse, job.rows)
+    return done
+  end
+  local treeSteps = 0
+  __relays.stepTree = function(job, n)
+    local before = job.index
+    local done = origTreeStep(job, n)
+    maxTree = math.max(maxTree, job.index - before)
+    treeSteps += 1
+    return done
+  end
+  f["/var/lib/mullvad-netns/relays.tsv"] = RELAYS_FULL_TSV
+  f[STATUS] = statusText({ "state=up", "name=nl-ams-wg-001", "label=NL-AMS-001", "healthy=yes", "handshake_age=12",
+    "mode=single", "country=nl", "city=ams", "exit_ip=193.2.2.1", "dns_mode=adguard", "failover=off", "relays_fetched=1796700000" })
+  panel.close()
+  local ticks0 = H.ticks()
+  reopen("locations")
+  check("full list: parsed", #relays >= 540, true)
+  check("full list: tree shown", H.byKey("country-nl") ~= nil, true)
+  check("full list: begin parses no rows in the read callback", beginRows, 0)
+  check("full list: parse step bounded", maxParse <= PARSE_ROWS and maxParse > 0, true)
+  check("full list: tree step bounded", maxTree <= TREE_ROWS and maxTree > 0, true)
+  check("full list: parse spread over ticks", H.ticks() - ticks0 >= math.ceil(rows / PARSE_ROWS), true)
+  check("full list: tree spread over steps", treeSteps >= math.ceil(rows / TREE_ROWS), true)
+  check("full list: lookup tables built", byHost["nl-ams-wg-004"] ~= nil and cityNames["nl-ams"] ~= nil and countryNames["nl"] ~= nil, true)
+  check("full list: providers", #providers > 3, true)
+  -- A filter change restarts the bounded tree build; the old tree stays until the new one is ready.
+  local treeBefore = treeSteps
+  H.change("search", "dublin")
+  check("full list: search rebuilt in steps", treeSteps - treeBefore >= math.ceil(rows / TREE_ROWS), true)
+  check("full list: search result", H.byKey("country-ie") ~= nil and H.byKey("country-nl") == nil, true)
+  H.change("search", "")
+  check("full list: tree back", H.byKey("country-nl") ~= nil, true)
+  __relays.beginParse, __relays.stepParse, __relays.stepTree = origBegin, origStep, origTreeStep
+end
 
 print(("%d checks, %d failed"):format(count, failures))
 if failures > 0 then error("panel tests failed") end

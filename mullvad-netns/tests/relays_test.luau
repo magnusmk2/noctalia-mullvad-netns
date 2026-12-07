@@ -328,5 +328,39 @@ do
   eq("beginParse empty", R.beginParse("").done, true)
 end
 
+-- Incremental parse: bounded work per step, same result as the whole-file parse.
+do
+  local job = R.beginParse(lf)
+  eq("beginParse parses no rows", #job.result.relays, 0)
+  eq("beginParse not done", job.done, false)
+  local steps, maxRows = 0, 0
+  while not R.stepParse(job, 5) do
+    steps += 1
+    maxRows = math.max(maxRows, job.rows)
+  end
+  eq("step consumes at most n rows", maxRows, 5)
+  ok("several steps", steps >= 5)
+  eq("chunked parse equals whole parse", #job.result.relays, 28)
+  eq("chunked byHost", job.byHost["nl-ams-wg-001"] ~= nil, true)
+  eq("chunked cityNames", job.cityNames["nl-ams"] ~= nil, true)
+  eq("chunked countryNames", job.countryNames["nl"] ~= nil, true)
+  eq("chunked cityRelays", #(job.cityRelays["nl-ams"] or {}) >= 1, true)
+  ok("chunked providers", #R.jobProviders(job) > 0)
+  local cj = R.beginParse(crlf)
+  while not R.stepParse(cj, 3) do end
+  eq("chunked CRLF", #cj.result.relays, 28)
+  local nj = R.beginParse((lf:gsub("\n$", "")))
+  while not R.stepParse(nj, 1) do end
+  eq("chunked no trailing newline", #nj.result.relays, 28)
+  eq("header only job done", R.beginParse("#v1\tfetched=5\n").done, true)
+  eq("header only no newline done", R.beginParse("#v1\tfetched=5").done, true)
+  eq("header CRLF ok", R.beginParse("#v1\tfetched=5\r\n").result.fetched, 5)
+  local tj = R.beginTree(list.relays, { query = "nl" })
+  local tsteps = 0
+  while not R.stepTree(tj, 4) do tsteps += 1 end
+  eq("tree job matches buildTree", #tj.countries, #R.buildTree(list.relays, { query = "nl" }))
+  ok("tree built in several steps", tsteps >= 5)
+end
+
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then error("tests failed") end

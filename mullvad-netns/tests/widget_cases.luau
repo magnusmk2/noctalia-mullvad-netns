@@ -176,5 +176,32 @@ for _, cmd in ipairs(H.commands) do
 end
 check("widget commands all from commandFor", allowed, true)
 
+-- Real-size relay list: the relay read callback parses nothing; ticks parse a bounded number of rows.
+do
+  local maxStep, beginRows, steps = 0, 0, 0
+  local origBegin, origStep = __relays.beginParse, __relays.stepParse
+  __relays.beginParse = function(text)
+    local job = origBegin(text)
+    beginRows = math.max(beginRows, #job.result.relays)
+    return job
+  end
+  __relays.stepParse = function(job, n)
+    local done = origStep(job, n)
+    maxStep = math.max(maxStep, job.rows)
+    steps += 1
+    return done
+  end
+  f[RELAYS] = RELAYS_FULL_TSV
+  f[STATUS] = kv({ "state=up", "name=nl-ams-wg-001", "label=NL-AMS-001", "healthy=yes", "handshake_age=12", "mode=single",
+    "exit_ip=193.2.2.1", "dns_mode=adguard", "failover=on", "relays_fetched=1796800000" })
+  for _ = 1, 80 do tick() end
+  check("full list: parsed", __relays.beginParse ~= nil and steps >= 1, true)
+  check("full list: begin parses no rows in the read callback", beginRows, 0)
+  check("full list: step bounded", maxStep <= PARSE_ROWS and maxStep > 0, true)
+  check("full list: spread over steps", steps >= math.ceil(558 / PARSE_ROWS), true)
+  check("full list: hostname lookup", byHost["se-sto-wg-001"] ~= nil, true)
+  __relays.beginParse, __relays.stepParse = origBegin, origStep
+end
+
 print(("%d checks, %d failed"):format(count, failures))
 if failures > 0 then error("widget tests failed") end
