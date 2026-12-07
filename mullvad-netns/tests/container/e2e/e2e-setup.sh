@@ -40,6 +40,7 @@ for i in $(seq 20); do grep -q '^state=up' /run/mullvad-netns/status 2>/dev/null
 mkdir -p $P $H/.config/sway $H/.config/noctalia
 if [ "${E2E_PLUGIN:-v2}" = v1 ]; then
   cp -r /repo/mullvad-netns/tests/fixtures/plugin-v1/. $P/   # the v1 plugin as installed on the host
+  mv $P/plugin.toml.v1 $P/plugin.toml   # (stored under another name so validators do not see a second manifest)
 else
   cp -r /repo/mullvad-netns/. $P/ && rm -rf $P/tests $P/.git
 fi
