@@ -9,6 +9,7 @@ import unittest
 import warnings
 
 warnings.simplefilter("ignore", ResourceWarning)
+sys.dont_write_bytecode = True  # keep __pycache__ out of the source tree (before the helper is loaded)
 HERE = os.path.dirname(os.path.abspath(__file__))
 HELPER = os.path.join(os.path.dirname(HERE), "mullvad-netns-relays.py")
 spec = importlib.util.spec_from_file_location("relays", HELPER)

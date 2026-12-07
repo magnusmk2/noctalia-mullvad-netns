@@ -194,27 +194,37 @@ do_uninstall() {
 # Does USER have a NOPASSWD rule that covers `mullvad-netns ARGS`? sudo itself
 # decides whether the invocation is permitted (sudo -l -U USER CMD checks that
 # exact command line); it does not print the NOPASSWD tag for it, so that is
-# read from the rule listing by glob-matching the command line.
+# read from the rule listing. This is an approximation of sudoers matching:
+# bash globs stand in for sudoers wildcards, and commands are split on commas.
+# Like sudo, the last matching rule wins, so a later PASSWD: entry (same line
+# or a later rule/file) for the same command overrides an earlier NOPASSWD:.
 invocation_nopasswd() {
-  local user=$1 inv="$BIN $2" line rest pat
+  local user=$1 inv="$BIN $2" line rest pat tag verdict=1
   local -a argv pats
   read -ra argv <<<"$2"
   sudo -l -U "$user" "$BIN" "${argv[@]}" >/dev/null 2>&1 || return 1
   while IFS= read -r line; do
-    [[ $line == *NOPASSWD:* ]] || continue
-    rest=${line#*NOPASSWD:}
-    rest=${rest%%PASSWD:*}
+    [[ $line =~ ^[[:space:]]*\( ]] || continue
+    rest=${line#*) }
+    tag=PASSWD
     IFS=',' read -ra pats <<<"$rest"
     for pat in "${pats[@]}"; do
       pat=${pat#"${pat%%[![:space:]]*}"}
+      while [[ $pat =~ ^([A-Z_]+):[[:space:]]* ]]; do
+        case ${BASH_REMATCH[1]} in
+          NOPASSWD | PASSWD) tag=${BASH_REMATCH[1]} ;;
+        esac
+        pat=${pat#"${BASH_REMATCH[0]}"}
+      done
       pat=${pat%"${pat##*[![:space:]]}"}
       [[ -n $pat ]] || continue
-      [[ $pat == ALL || $pat == "$BIN" ]] && return 0
       # shellcheck disable=SC2053
-      [[ $inv == $pat ]] && return 0
+      if [[ $pat == ALL || $pat == "$BIN" || $inv == $pat ]]; then
+        if [[ $tag == NOPASSWD ]]; then verdict=0; else verdict=1; fi
+      fi
     done
   done < <(sudo -l -U "$user" 2>/dev/null)
-  return 1
+  return "$verdict"
 }
 
 sudoers_step() {
@@ -270,6 +280,16 @@ record_runtime_files() {
   done
 }
 
+# Print what replacing an existing, different unit file changes (local edits
+# would be lost); the old file is backed up by place.
+show_unit_diff() {
+  local new=$1 old=$2
+  [[ -f $old && ! -L $old ]] || return 0
+  cmp -s -- "$new" "$old" && return 0
+  say "${old} differs from the packaged unit and will be replaced (the old file is backed up). Changes:"
+  { diff -u -- "$old" "$new" || true; } | sed 's/^/    /'
+}
+
 do_install() {
   local f existing_user first=1 new_conf=0
   [[ -d $BACKUPS ]] && [[ -n $(find "$BACKUPS" -mindepth 2 -maxdepth 2 -name MANIFEST -print -quit) ]] && first=0
@@ -311,6 +331,7 @@ do_install() {
   place "${SRC}/mullvad-netns-relays.timer" /etc/systemd/system/mullvad-netns-relays.timer 644
 
   # The boot unit now starts when either the device key or the legacy conf exists.
+  show_unit_diff "${SRC}/mullvad-netns.service" /etc/systemd/system/mullvad-netns.service
   place "${SRC}/mullvad-netns.service" /etc/systemd/system/mullvad-netns.service 644
 
   sudoers_step
