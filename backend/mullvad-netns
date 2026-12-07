@@ -514,7 +514,7 @@ maybe_failover() {
 
 write_status() {
   local name state age label hs now netns healthy reason wait_from notification_failures
-  local mode entry country city exit_ip rel_fetched info
+  local mode entry country city exit_ip rel_fetched
   mkdir -p "$RUN"
   chmod 755 "$RUN"
   load_settings
@@ -590,18 +590,20 @@ write_status() {
   name=$ACTIVE
   mode=$MODE
   entry=$ENTRY
+  if [[ $state == down ]]; then
+    name=none
+    mode=single
+    entry=
+  fi
   label=$(label_for "$name" "$mode" "$entry")
+  # country/city are codes (the UI resolves names from relays.tsv).
   country=
   city=
-  if [[ -r $RELAYS_TSV && $name != none ]]; then
-    info=$(awk -F'\t' -v h="$name" '$1 == h { print $3 "|" $5; exit }' "$RELAYS_TSV" 2>/dev/null || true)
-    if [[ -n $info ]]; then
-      country=${info%%|*}
-      city=${info#*|}
-    fi
+  if valid_host "$name"; then
+    country=${name%%-*}
+    city=${name#*-}
+    city=${city%%-*}
   fi
-  [[ -n $country ]] || country=$PROBE_COUNTRY
-  [[ -n $city ]] || city=$PROBE_CITY
   exit_ip=$PROBE_IP
   rel_fetched=$(awk -F'\t' 'NR == 1 && match($2, /^fetched=[0-9]+$/) { sub(/^fetched=/, "", $2); print $2 }' "$RELAYS_TSV" 2>/dev/null || true)
   {
@@ -617,6 +619,7 @@ write_status() {
     printf 'entry=%s\n' "$entry"
     printf 'country=%s\n' "$country"
     printf 'city=%s\n' "$city"
+    printf 'exit=%s\n' "$name"
     printf 'exit_ip=%s\n' "$exit_ip"
     printf 'dns_mode=%s\n' "$S_DNS"
     printf 'failover=%s\n' "$S_FAILOVER"
@@ -977,6 +980,7 @@ main() {
   need_root
   load_site_conf
   install -d -m 755 "$LIB" 2>/dev/null || true
+  ensure_settings
   case $cmd in
     up) nargs 1 $#; take_lock; ensure_settings; up ;;
     down) nargs 1 $#; take_lock; down ;;

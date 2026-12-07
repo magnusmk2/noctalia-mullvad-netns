@@ -30,6 +30,7 @@ TIMER=mullvad-netns-relays.timer
 
 LAN="" LAN_DNS="" USER_NAME="" RESTART=0 SKIP_REFRESH=0 DRY=0 UNINSTALL=0
 BDIR=""
+tmp=""
 
 say() { printf 'install: %s\n' "$*"; }
 die() { printf 'install: error: %s\n' "$*" >&2; exit 1; }
@@ -139,7 +140,10 @@ do_uninstall() {
   if [[ -d $BACKUPS ]]; then
     mapfile -t manifests < <(find "$BACKUPS" -mindepth 2 -maxdepth 2 -name MANIFEST | sort -r)
   fi
-  ((${#manifests[@]})) || die "no backup manifest under ${BACKUPS}; nothing to restore"
+  if ((${#manifests[@]} == 0)); then
+    say "no unrestored backup manifest under ${BACKUPS}; nothing to do"
+    return 0
+  fi
   if have_systemd; then
     act systemctl disable --now "$TIMER" || true
   fi
@@ -183,7 +187,7 @@ user_rule_exists() {
 }
 
 do_install() {
-  local f tmp existing_user rule
+  local f existing_user rule
   for f in mullvad-netns mullvad-netns-relays.py mullvad-netns-relays.service \
            mullvad-netns-relays.timer mullvad-netns.conf.example sudoers.example; do
     [[ -f ${SRC}/${f} ]] || die "missing ${SRC}/${f}"
@@ -193,7 +197,7 @@ do_install() {
     die "relay helper does not parse"
   fi
   tmp=$(mktemp -d)
-  trap 'rm -rf "$tmp"' EXIT
+  trap 'rm -rf "${tmp:-}"' EXIT
 
   # Site configuration: only created when absent.
   if [[ ! -e $SITE_CONF ]]; then
