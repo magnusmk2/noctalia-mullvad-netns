@@ -469,7 +469,7 @@ local function headerCard()
 
   return card("header-card", {
     ui.row({ align = "center", gap = 10 }, {
-      labelNode(flagCc and R.flag(flagCc) or "", 22, "on_surface"),
+      labelNode(flagCc and string.upper(flagCc) or "", 22, "on_surface"),
       ui.column({ gap = 2, flexGrow = 1 }, {
         labelNode(place ~= "" and place or tr("card.no_location"), 14, "on_surface", { fontWeight = "bold" }),
         labelNode(server, 12, "on_surface_variant"),
@@ -600,7 +600,7 @@ local function locationsView()
       table.insert(rows, ui.row({ key = "country-" .. country.code, align = "center", gap = 2 }, {
         ui.button({
           key = "toggle-country-" .. country.code,
-          text = R.flag(country.code) .. "  " .. country.name .. "  \u{b7}  " .. country.count,
+          text = string.upper(country.code) .. "  " .. country.name .. "  \u{b7}  " .. country.count,
           glyph = openCountry and "chevron-down" or "chevron-right",
           variant = currentCountry and "primary" or "ghost",
           controlSize = "sm",
@@ -699,7 +699,7 @@ local function favouritesView()
       end
       local children = {
         ui.column({ gap = 1, flexGrow = 1 }, {
-          labelNode((kind == "country" and R.flag(rest) .. " " or "") .. title, 12, "on_surface"),
+          labelNode((kind == "country" and string.upper(rest) .. " " or "") .. title, 12, "on_surface"),
           labelNode(tr("favourites." .. kind), 10, "on_surface_variant"),
         }),
       }
