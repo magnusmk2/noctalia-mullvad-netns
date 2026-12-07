@@ -18,6 +18,8 @@ export type Relay = {
   daita: boolean,
   multihop: boolean,
   weight: number,
+  hay: string, -- lowercase search text for the tree filter
+  pick: string, -- lowercase hostname, city and country, for the server pickers
 }
 export type RelayList = { fetched: number?, relays: { Relay }, skipped: number, error: string? }
 export type City = { code: string, name: string, relays: { Relay } }
@@ -151,30 +153,106 @@ local function parseRelay(line: string): Relay?
     daita = f[10] == "1",
     multihop = f[11] == "1",
     weight = weight,
+    hay = string.lower(table.concat({ f[3], cc, f[5], f[4], host, f[8] }, "\t")),
+    pick = string.lower(table.concat({ host, f[5], f[3] }, "\t")),
   }
 end
 
-function M.parseTsv(text: string?): RelayList
+-- Incremental parse. A host script callback has a very small CPU budget (a split
+-- of the 561-row list in one callback already exceeded it), so nothing here is
+-- O(file) per call: beginParse only reads the header line, and stepParse walks the
+-- text with string.find from a saved position, a bounded number of rows per call,
+-- building the lookup tables as it goes.
+export type ParseJob = {
+  text: string,
+  pos: number,
+  result: RelayList,
+  done: boolean,
+  byHost: { [string]: Relay },
+  cityNames: { [string]: string },
+  countryNames: { [string]: string },
+  providerSet: { [string]: boolean },
+  cityRelays: { [string]: { Relay } },
+  rows: number, -- rows consumed by the last stepParse
+}
+
+function M.beginParse(text: string?): ParseJob
   local result: RelayList = { fetched = nil, relays = {}, skipped = 0, error = nil }
+  local job: ParseJob = {
+    text = text or "", pos = 1, result = result, done = false,
+    byHost = {}, cityNames = {}, countryNames = {}, providerSet = {}, cityRelays = {}, rows = 0,
+  }
   if text == nil or text == "" then
     result.error = "empty"
-    return result
+    job.done = true
+    return job
   end
-  local all = lines(text)
-  local fetched = string.match(all[1], "^#v1\tfetched=(%d+)$")
+  local nl = string.find(text, "\n", 1, true)
+  local head = string.sub(text, 1, (nl or #text + 1) - 1)
+  local fetched = string.match(head, "^#v1\tfetched=(%d+)\r?$")
   if fetched == nil then
     result.error = "unsupported header"
-    return result
+    job.done = true
+    return job
   end
   result.fetched = tonumber(fetched)
-  for i = 2, #all do
-    local line = all[i]
+  job.pos = if nl then nl + 1 else #text + 1
+  job.done = job.pos > #text
+  return job
+end
+
+-- Parses up to `rows` more lines; returns true when the job is finished.
+function M.stepParse(job: ParseJob, rows: number): boolean
+  job.rows = 0
+  if job.done then return true end
+  local text, pos = job.text, job.pos
+  local len = #text
+  local relays = job.result.relays
+  while job.rows < rows and pos <= len do
+    local nl = string.find(text, "\n", pos, true)
+    local last = (nl or len + 1) - 1
+    if string.byte(text, last) == 13 then last -= 1 end
+    local line = string.sub(text, pos, last)
+    pos = (nl or len) + 1
+    job.rows += 1
     if line ~= "" then
       local relay = parseRelay(line)
-      if relay then table.insert(result.relays, relay) else result.skipped += 1 end
+      if relay then
+        table.insert(relays, relay)
+        job.byHost[relay.hostname] = relay
+        job.cityNames[relay.cc .. "-" .. relay.cityCode] = relay.city .. ", " .. relay.country
+        job.countryNames[relay.cc] = relay.country
+        local ck = relay.cc .. "-" .. relay.cityCode
+        local list = job.cityRelays[ck]
+        if list == nil then
+          list = {}
+          job.cityRelays[ck] = list
+        end
+        table.insert(list, relay)
+        if relay.provider ~= "" then job.providerSet[relay.provider] = true end
+      else
+        job.result.skipped += 1
+      end
     end
   end
-  return result
+  job.pos = pos
+  if pos > len then job.done = true end
+  return job.done
+end
+
+-- Sorted provider names of a finished job (a few dozen entries at most).
+function M.jobProviders(job: ParseJob): { string }
+  local out = {}
+  for name in pairs(job.providerSet) do table.insert(out, name) end
+  table.sort(out)
+  return out
+end
+
+-- Whole-file parse for tests and small inputs; hosts must use beginParse/stepParse.
+function M.parseTsv(text: string?): RelayList
+  local job = M.beginParse(text)
+  while not M.stepParse(job, 1000) do end
+  return job.result
 end
 
 function M.providers(relays: { Relay }): { string }
@@ -190,38 +268,53 @@ function M.providers(relays: { Relay }): { string }
   return out
 end
 
-local function has(hay: string, needle: string): boolean
-  return string.find(string.lower(hay), needle, 1, true) ~= nil
+
+-- The tree is also built incrementally (beginTree/stepTree): filtering 561 relays
+-- by substring is a few hundred microseconds, too much for one callback.
+export type TreeJob = {
+  relays: { Relay },
+  index: number,
+  query: string,
+  activeOnly: boolean,
+  ownedOnly: boolean,
+  provider: string?,
+  countries: { Country },
+  byCountry: { [string]: Country },
+  byCity: { [string]: City },
+  done: boolean,
+}
+
+function M.beginTree(relays: { Relay }, filter: Filter?): TreeJob
+  local f: Filter = filter or {}
+  return {
+    relays = relays, index = 1, query = string.lower(f.query or ""),
+    activeOnly = f.activeOnly ~= false, ownedOnly = f.ownedOnly == true, provider = f.provider,
+    countries = {}, byCountry = {}, byCity = {}, done = #relays == 0,
+  }
 end
 
-function M.buildTree(relays: { Relay }, filter: Filter?): { Country }
-  local f: Filter = filter or {}
-  local query = string.lower(f.query or "")
-  local activeOnly = f.activeOnly ~= false
-  local countries: { Country } = {}
-  local byCountry: { [string]: Country } = {}
-  local byCity: { [string]: City } = {}
-  for _, r in ipairs(relays) do
-    local keep = (not activeOnly or r.active)
-      and (not f.ownedOnly or r.owned)
-      and (f.provider == nil or f.provider == "" or r.provider == f.provider)
-      and (
-        query == ""
-        or has(r.country, query) or has(r.cc, query) or has(r.city, query)
-        or has(r.cityCode, query) or has(r.hostname, query) or has(r.provider, query)
-      )
+function M.stepTree(job: TreeJob, count: number): boolean
+  if job.done then return true end
+  local query = job.query
+  local last = math.min(#job.relays, job.index + count - 1)
+  for i = job.index, last do
+    local r = job.relays[i]
+    local keep = (not job.activeOnly or r.active)
+      and (not job.ownedOnly or r.owned)
+      and (job.provider == nil or job.provider == "" or r.provider == job.provider)
+      and (query == "" or string.find(r.hay, query, 1, true) ~= nil)
     if keep then
-      local country = byCountry[r.cc]
+      local country = job.byCountry[r.cc]
       if country == nil then
         country = { code = r.cc, name = r.country, count = 0, activeCount = 0, cities = {} }
-        byCountry[r.cc] = country
-        table.insert(countries, country)
+        job.byCountry[r.cc] = country
+        table.insert(job.countries, country)
       end
       local key = r.cc .. "-" .. r.cityCode
-      local city = byCity[key]
+      local city = job.byCity[key]
       if city == nil then
         city = { code = r.cityCode, name = r.city, relays = {} }
-        byCity[key] = city
+        job.byCity[key] = city
         table.insert(country.cities, city)
       end
       table.insert(city.relays, r)
@@ -229,7 +322,15 @@ function M.buildTree(relays: { Relay }, filter: Filter?): { Country }
       if r.active then country.activeCount += 1 end
     end
   end
-  return countries
+  job.index = last + 1
+  if job.index > #job.relays then job.done = true end
+  return job.done
+end
+
+function M.buildTree(relays: { Relay }, filter: Filter?): { Country }
+  local job = M.beginTree(relays, filter)
+  while not M.stepTree(job, 1000) do end
+  return job.countries
 end
 
 -- Labels and health
@@ -488,44 +589,6 @@ function M.serversOf(favourites: { string }): { string }
     if host and M.validHost(host) then table.insert(out, host) end
   end
   return out
-end
-
--- Incremental parse for hosts with a CPU budget per callback.
-export type ParseJob = { lines: { string }, nextIndex: number, result: RelayList, done: boolean }
-
-function M.beginParse(text: string?): ParseJob
-  local result: RelayList = { fetched = nil, relays = {}, skipped = 0, error = nil }
-  local job: ParseJob = { lines = {}, nextIndex = 2, result = result, done = false }
-  if text == nil or text == "" then
-    result.error = "empty"
-    job.done = true
-    return job
-  end
-  job.lines = lines(text)
-  local fetched = string.match(job.lines[1], "^#v1\tfetched=(%d+)$")
-  if fetched == nil then
-    result.error = "unsupported header"
-    job.done = true
-    return job
-  end
-  result.fetched = tonumber(fetched)
-  return job
-end
-
--- Parses up to `rows` more lines; returns true when the job is finished.
-function M.stepParse(job: ParseJob, rows: number): boolean
-  if job.done then return true end
-  local last = math.min(#job.lines, job.nextIndex + rows - 1)
-  for i = job.nextIndex, last do
-    local line = job.lines[i]
-    if line ~= "" then
-      local relay = parseRelay(line)
-      if relay then table.insert(job.result.relays, relay) else job.result.skipped += 1 end
-    end
-  end
-  job.nextIndex = last + 1
-  if job.nextIndex > #job.lines then job.done = true end
-  return job.done
 end
 
 return M

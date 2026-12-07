@@ -1,0 +1,9 @@
+# End-to-end image: the CachyOS desktop test image (sway, Noctalia, grim, virtual pointer) plus the backend's
+# tools (wireguard-tools, iproute2, nftables, sudo, curl, python). Built on the backend scenario image, which is
+# the desktop image plus an offline wireguard-tools package; build that first with backend/tests/container/run.sh
+# (REBUILD=1), or point BASE at any image that has both.
+ARG BASE=localhost/mullvad-netns-test
+FROM ${BASE}
+RUN for c in sway noctalia grim wg nft ip curl sudo visudo python3 flock useradd; do command -v $c >/dev/null || { echo "missing $c" >&2; exit 1; }; done \
+ && test -f /opt/vp/protocols/__init__.py
+RUN systemctl mask systemd-networkd-wait-online.service

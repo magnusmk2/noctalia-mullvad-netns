@@ -10,7 +10,8 @@ local STATUS_PATH = "/run/mullvad-netns/status"
 local RELAYS_PATH = "/var/lib/mullvad-netns/relays.tsv"
 local SLOW_MS = 2000
 local FAST_MS = 60
-local PARSE_ROWS = 150
+-- A script callback has a tiny CPU budget (about 0.2 ms), so a few rows are parsed per tick.
+local PARSE_ROWS = 20
 
 local status = R.parseStatus(nil)
 local window = R.parseWindow(nil)
@@ -80,8 +81,7 @@ local function finishParse()
   relayLoading = false
   noctalia.setUpdateInterval(SLOW_MS)
   if job == nil or job.result.error ~= nil then return end
-  byHost = {}
-  for _, r in ipairs(job.result.relays) do byHost[r.hostname] = r end
+  byHost = job.byHost
   paint()
 end
 

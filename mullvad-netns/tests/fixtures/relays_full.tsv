@@ -1,0 +1,559 @@
+#v1	fetched=1796646658
+al-tia-wg-001	al	Albania	tia	Tirana	1	0	iRegister	45.142.26.2	1	1	100
+al-tia-wg-002	al	Albania	tia	Tirana	1	0	iRegister	62.101.165.2	1	1	100
+al-tia-wg-003	al	Albania	tia	Tirana	1	0	iRegister	45.142.26.126	1	1	100
+al-tia-wg-004	al	Albania	tia	Tirana	1	0	iRegister	62.101.165.126	1	1	100
+ar-bue-wg-001	ar	Argentina	bue	Buenos Aires	1	0	DataPacket	149.22.83.2	0	1	100
+ar-bue-wg-002	ar	Argentina	bue	Buenos Aires	1	0	DataPacket	149.22.83.31	0	1	100
+au-adl-wg-301	au	Australia	adl	Adelaide	1	0	hostuniversal	103.214.20.50	0	1	100
+au-adl-wg-302	au	Australia	adl	Adelaide	1	0	hostuniversal	103.214.20.130	0	1	100
+au-adl-wg-303	au	Australia	adl	Adelaide	1	0	hostuniversal	103.214.20.162	0	1	100
+au-bne-wg-301	au	Australia	bne	Brisbane	1	0	hostuniversal	103.216.220.18	0	1	100
+au-bne-wg-302	au	Australia	bne	Brisbane	1	0	hostuniversal	103.216.220.34	0	1	100
+au-bne-wg-303	au	Australia	bne	Brisbane	1	0	hostuniversal	103.216.220.66	0	1	100
+au-mel-wg-401	au	Australia	mel	Melbourne	1	0	hostuniversal	163.47.16.146	0	1	100
+au-mel-wg-402	au	Australia	mel	Melbourne	1	0	hostuniversal	163.47.16.150	0	1	100
+au-mel-wg-403	au	Australia	mel	Melbourne	1	0	hostuniversal	163.47.16.154	0	1	100
+au-per-wg-001	au	Australia	per	Perth	1	0	hostuniversal	158.173.123.2	0	1	100
+au-per-wg-002	au	Australia	per	Perth	0	0	hostuniversal	158.173.123.81	0	1	100
+au-per-wg-003	au	Australia	per	Perth	1	0	hostuniversal	158.173.123.161	0	1	100
+au-syd-wg-001	au	Australia	syd	Sydney	1	0	M247	146.70.200.2	0	1	100
+au-syd-wg-002	au	Australia	syd	Sydney	1	0	M247	146.70.141.194	0	1	100
+au-syd-wg-003	au	Australia	syd	Sydney	1	0	M247	146.70.200.194	0	1	100
+au-syd-wg-101	au	Australia	syd	Sydney	1	0	xtom	103.136.147.3	0	1	100
+au-syd-wg-102	au	Australia	syd	Sydney	1	0	xtom	103.136.147.65	0	1	100
+au-syd-wg-103	au	Australia	syd	Sydney	1	0	xtom	103.136.147.129	0	1	100
+au-syd-wg-104	au	Australia	syd	Sydney	1	0	xtom	103.136.147.197	0	1	100
+au-syd-wg-301	au	Australia	syd	Sydney	0	0	HostRoyale	103.120.6.2	0	1	100
+au-syd-wg-302	au	Australia	syd	Sydney	0	0	HostRoyale	103.120.6.127	0	1	100
+au-syd-wg-303	au	Australia	syd	Sydney	0	0	HostRoyale	103.141.60.2	0	1	100
+au-syd-wg-304	au	Australia	syd	Sydney	0	0	HostRoyale	103.141.60.127	0	1	100
+at-vie-wg-001	at	Austria	vie	Vienna	1	0	M247	146.70.116.130	1	1	100
+at-vie-wg-002	at	Austria	vie	Vienna	1	0	M247	135.136.51.2	1	1	100
+at-vie-wg-003	at	Austria	vie	Vienna	1	0	M247	135.136.51.130	1	1	100
+at-vie-wg-101	at	Austria	vie	Vienna	1	0	DataPacket	185.24.11.130	0	1	100
+at-vie-wg-102	at	Austria	vie	Vienna	1	0	DataPacket	185.24.11.159	0	1	100
+be-bru-wg-101	be	Belgium	bru	Brussels	1	0	M247	91.90.123.2	0	1	100
+be-bru-wg-102	be	Belgium	bru	Brussels	1	0	M247	194.110.115.34	0	1	100
+be-bru-wg-103	be	Belgium	bru	Brussels	1	0	M247	194.110.115.2	0	1	100
+br-for-wg-001	br	Brazil	for	Fortaleza	1	0	Zenlayer	98.98.12.178	0	1	100
+br-for-wg-002	br	Brazil	for	Fortaleza	1	0	Zenlayer	98.98.12.182	0	1	100
+br-sao-wg-201	br	Brazil	sao	Sao Paulo	1	0	DataPacket	169.150.198.66	1	1	100
+br-sao-wg-202	br	Brazil	sao	Sao Paulo	1	0	DataPacket	169.150.198.79	0	1	100
+br-sao-wg-301	br	Brazil	sao	Sao Paulo	0	0	HostRoyale	103.139.178.3	0	1	100
+br-sao-wg-302	br	Brazil	sao	Sao Paulo	0	0	HostRoyale	103.139.178.63	0	1	100
+br-sao-wg-303	br	Brazil	sao	Sao Paulo	0	0	HostRoyale	103.139.178.123	0	1	100
+br-sao-wg-304	br	Brazil	sao	Sao Paulo	0	0	HostRoyale	103.139.178.183	0	1	100
+bg-sof-wg-001	bg	Bulgaria	sof	Sofia	1	0	M247	146.70.188.130	1	1	100
+bg-sof-wg-002	bg	Bulgaria	sof	Sofia	1	0	M247	135.136.38.2	1	1	100
+bg-sof-wg-003	bg	Bulgaria	sof	Sofia	1	0	M247	146.70.188.2	1	1	100
+ca-yyc-wg-201	ca	Canada	yyc	Calgary	1	0	techfutures	38.240.225.36	0	1	100
+ca-yyc-wg-202	ca	Canada	yyc	Calgary	1	0	techfutures	38.240.225.68	0	1	100
+ca-mtr-wg-001	ca	Canada	mtr	Montreal	1	0	M247	146.70.198.66	0	1	100
+ca-mtr-wg-002	ca	Canada	mtr	Montreal	1	0	M247	146.70.198.130	0	1	100
+ca-mtr-wg-003	ca	Canada	mtr	Montreal	1	0	M247	146.70.198.194	0	1	100
+ca-mtr-wg-004	ca	Canada	mtr	Montreal	1	0	M247	188.241.176.194	0	1	100
+ca-mtr-wg-201	ca	Canada	mtr	Montreal	1	0	DataPacket	62.93.167.130	1	1	100
+ca-mtr-wg-202	ca	Canada	mtr	Montreal	1	0	DataPacket	62.93.167.160	0	1	100
+ca-mtr-wg-301	ca	Canada	mtr	Montreal	1	0	Tzulo	23.234.120.2	1	1	100
+ca-mtr-wg-302	ca	Canada	mtr	Montreal	1	0	Tzulo	23.234.120.127	0	1	100
+ca-mtr-wg-303	ca	Canada	mtr	Montreal	1	0	Tzulo	23.234.121.2	0	1	100
+ca-mtr-wg-304	ca	Canada	mtr	Montreal	1	0	Tzulo	23.234.121.127	0	1	100
+ca-mtr-wg-305	ca	Canada	mtr	Montreal	1	0	Tzulo	23.234.122.2	0	1	100
+ca-mtr-wg-306	ca	Canada	mtr	Montreal	1	0	Tzulo	23.234.122.127	0	1	100
+ca-mtr-wg-307	ca	Canada	mtr	Montreal	1	0	Tzulo	23.234.123.2	0	1	100
+ca-mtr-wg-308	ca	Canada	mtr	Montreal	1	0	Tzulo	23.234.123.127	0	1	100
+ca-tor-wg-001	ca	Canada	tor	Toronto	1	0	DataPacket	178.249.214.2	1	1	100
+ca-tor-wg-002	ca	Canada	tor	Toronto	1	0	DataPacket	178.249.214.15	0	1	100
+ca-tor-wg-201	ca	Canada	tor	Toronto	1	0	Tzulo	23.234.84.2	1	1	100
+ca-tor-wg-202	ca	Canada	tor	Toronto	1	0	Tzulo	23.234.84.127	1	1	100
+ca-tor-wg-203	ca	Canada	tor	Toronto	1	0	Tzulo	23.234.85.2	0	1	100
+ca-tor-wg-204	ca	Canada	tor	Toronto	1	0	Tzulo	23.234.85.127	0	1	100
+ca-tor-wg-205	ca	Canada	tor	Toronto	1	0	Tzulo	23.234.86.2	0	1	100
+ca-tor-wg-206	ca	Canada	tor	Toronto	1	0	Tzulo	23.234.86.127	0	1	100
+ca-tor-wg-207	ca	Canada	tor	Toronto	1	0	Tzulo	23.234.87.2	0	1	100
+ca-van-wg-201	ca	Canada	van	Vancouver	1	0	techfutures	104.193.135.196	0	1	100
+ca-van-wg-202	ca	Canada	van	Vancouver	1	0	techfutures	104.193.135.100	0	1	100
+ca-van-wg-301	ca	Canada	van	Vancouver	1	0	DataPacket	149.22.81.194	1	1	100
+ca-van-wg-302	ca	Canada	van	Vancouver	1	0	DataPacket	149.22.81.207	0	1	100
+cl-scl-wg-001	cl	Chile	scl	Santiago	1	0	DataPacket	149.88.104.2	0	1	100
+cl-scl-wg-002	cl	Chile	scl	Santiago	1	0	DataPacket	149.88.104.15	0	1	100
+co-bog-wg-001	co	Colombia	bog	Bogota	1	0	DataPacket	154.47.16.34	1	1	100
+co-bog-wg-002	co	Colombia	bog	Bogota	1	0	DataPacket	154.47.16.47	0	1	100
+hr-zag-wg-001	hr	Croatia	zag	Zagreb	1	0	DataPacket	154.47.29.2	0	1	100
+hr-zag-wg-002	hr	Croatia	zag	Zagreb	1	0	DataPacket	154.47.29.15	0	1	100
+cy-nic-wg-001	cy	Cyprus	nic	Nicosia	0	0	HostRoyale	195.47.194.131	0	1	100
+cy-nic-wg-002	cy	Cyprus	nic	Nicosia	0	0	HostRoyale	195.47.194.161	0	1	100
+cz-prg-wg-101	cz	Czech Republic	prg	Prague	1	0	M247	135.136.123.130	0	1	100
+cz-prg-wg-103	cz	Czech Republic	prg	Prague	1	0	M247	135.136.123.2	0	1	100
+cz-prg-wg-201	cz	Czech Republic	prg	Prague	1	0	DataPacket	178.249.209.162	0	1	100
+cz-prg-wg-202	cz	Czech Republic	prg	Prague	1	0	DataPacket	178.249.209.175	0	1	100
+dk-cph-wg-001	dk	Denmark	cph	Copenhagen	1	1	31173	45.129.56.67	0	1	100
+dk-cph-wg-002	dk	Denmark	cph	Copenhagen	1	1	31173	45.129.56.68	0	1	100
+dk-cph-wg-101	dk	Denmark	cph	Copenhagen	0	1	DataPacket	149.88.109.72	1	1	100
+dk-cph-wg-102	dk	Denmark	cph	Copenhagen	1	1	DataPacket	149.88.109.73	0	1	100
+dk-cph-wg-103	dk	Denmark	cph	Copenhagen	0	1	DataPacket	149.88.109.74	1	1	100
+dk-cph-wg-401	dk	Denmark	cph	Copenhagen	1	0	M247	146.70.197.2	1	1	100
+dk-cph-wg-402	dk	Denmark	cph	Copenhagen	1	0	M247	146.70.197.130	1	1	100
+ee-tll-wg-101	ee	Estonia	tll	Tallinn	1	1	xtom	213.232.112.3	1	1	100
+ee-tll-wg-102	ee	Estonia	tll	Tallinn	1	1	xtom	213.232.112.166	1	1	100
+ee-tll-wg-103	ee	Estonia	tll	Tallinn	1	1	xtom	213.232.112.209	1	1	100
+fi-hel-wg-001	fi	Finland	hel	Helsinki	1	1	Creanova	185.204.1.203	0	1	100
+fi-hel-wg-002	fi	Finland	hel	Helsinki	1	1	Creanova	185.204.1.211	0	1	25
+fi-hel-wg-003	fi	Finland	hel	Helsinki	1	1	Creanova	185.204.1.219	0	1	25
+fi-hel-wg-101	fi	Finland	hel	Helsinki	1	1	Blix	193.138.7.137	0	1	100
+fi-hel-wg-102	fi	Finland	hel	Helsinki	1	1	Blix	193.138.7.157	0	1	100
+fi-hel-wg-103	fi	Finland	hel	Helsinki	1	1	Blix	193.138.7.177	0	1	100
+fi-hel-wg-104	fi	Finland	hel	Helsinki	1	1	Blix	193.138.7.197	0	1	100
+fi-hel-wg-201	fi	Finland	hel	Helsinki	1	1	31173	185.65.133.5	1	1	500
+fi-hel-wg-202	fi	Finland	hel	Helsinki	1	1	31173	185.65.133.85	1	1	500
+fi-hel-wg-203	fi	Finland	hel	Helsinki	1	1	31173	185.65.133.165	1	1	500
+fr-bod-wg-001	fr	France	bod	Bordeaux	1	0	Eisenia	134.49.82.3	0	1	100
+fr-bod-wg-002	fr	France	bod	Bordeaux	1	0	Eisenia	134.49.82.126	0	1	100
+fr-mrs-wg-001	fr	France	mrs	Marseille	1	0	DataPacket	138.199.15.162	1	1	300
+fr-mrs-wg-002	fr	France	mrs	Marseille	1	0	DataPacket	138.199.15.146	0	1	300
+fr-par-wg-001	fr	France	par	Paris	1	1	31173	193.32.126.66	0	1	0
+fr-par-wg-002	fr	France	par	Paris	1	1	31173	193.32.126.67	0	1	0
+fr-par-wg-003	fr	France	par	Paris	1	1	31173	193.32.126.68	1	1	100
+fr-par-wg-004	fr	France	par	Paris	1	1	31173	193.32.126.69	1	1	100
+fr-par-wg-101	fr	France	par	Paris	1	0	M247	146.70.184.2	1	1	100
+fr-par-wg-102	fr	France	par	Paris	1	0	M247	146.70.184.130	1	1	100
+fr-par-wg-103	fr	France	par	Paris	1	0	M247	185.244.213.2	1	1	100
+fr-par-wg-301	fr	France	par	Paris	1	0	DataPacket	95.173.222.2	0	1	100
+fr-par-wg-302	fr	France	par	Paris	1	0	DataPacket	95.173.222.31	0	1	100
+de-ber-wg-001	de	Germany	ber	Berlin	1	1	31173	193.32.248.66	0	1	30
+de-ber-wg-002	de	Germany	ber	Berlin	1	1	31173	193.32.248.67	0	1	30
+de-ber-wg-003	de	Germany	ber	Berlin	1	1	31173	193.32.248.68	0	1	30
+de-ber-wg-004	de	Germany	ber	Berlin	1	1	31173	193.32.248.69	0	1	30
+de-ber-wg-101	de	Germany	ber	Berlin	1	0	DataPacket	152.233.51.3	1	1	100
+de-ber-wg-102	de	Germany	ber	Berlin	1	0	DataPacket	152.233.51.33	1	1	100
+de-ber-wg-103	de	Germany	ber	Berlin	1	0	DataPacket	152.233.51.63	1	1	100
+de-dus-wg-101	de	Germany	dus	Dusseldorf	1	1	xtom	80.66.197.3	1	1	150
+de-dus-wg-102	de	Germany	dus	Dusseldorf	1	1	xtom	80.66.197.166	1	1	150
+de-dus-wg-103	de	Germany	dus	Dusseldorf	1	1	xtom	80.66.197.209	1	1	150
+de-fra-wg-001	de	Germany	fra	Frankfurt	1	1	31173	185.213.155.73	0	1	20
+de-fra-wg-002	de	Germany	fra	Frankfurt	1	1	31173	185.213.155.74	0	1	20
+de-fra-wg-003	de	Germany	fra	Frankfurt	1	1	31173	185.209.196.73	0	1	20
+de-fra-wg-004	de	Germany	fra	Frankfurt	1	1	31173	185.209.196.74	1	1	20
+de-fra-wg-005	de	Germany	fra	Frankfurt	0	1	31173	185.209.196.75	0	1	20
+de-fra-wg-101	de	Germany	fra	Frankfurt	1	0	M247	146.70.117.2	1	1	100
+de-fra-wg-102	de	Germany	fra	Frankfurt	0	0	M247	146.70.117.130	1	1	100
+de-fra-wg-103	de	Germany	fra	Frankfurt	1	0	M247	135.136.19.2	0	1	100
+de-fra-wg-104	de	Germany	fra	Frankfurt	1	0	M247	135.136.19.130	0	1	100
+de-fra-wg-201	de	Germany	fra	Frankfurt	1	1	xtom	147.78.240.3	0	1	100
+de-fra-wg-202	de	Germany	fra	Frankfurt	1	1	xtom	147.78.240.190	0	1	100
+de-fra-wg-203	de	Germany	fra	Frankfurt	1	1	xtom	176.119.150.3	0	1	100
+de-fra-wg-404	de	Germany	fra	Frankfurt	1	0	DataPacket	169.150.211.175	0	1	100
+de-fra-wg-405	de	Germany	fra	Frankfurt	1	0	DataPacket	169.150.211.174	0	1	100
+de-fra-wg-406	de	Germany	fra	Frankfurt	1	0	DataPacket	169.150.211.173	0	1	100
+gr-ath-wg-101	gr	Greece	ath	Athens	1	0	DataPacket	149.102.246.2	0	1	100
+gr-ath-wg-102	gr	Greece	ath	Athens	1	0	DataPacket	149.102.246.15	0	1	100
+hk-hkg-wg-201	hk	Hong Kong	hkg	Hong Kong	1	0	xtom	103.125.233.18	0	1	100
+hk-hkg-wg-203	hk	Hong Kong	hkg	Hong Kong	1	0	xtom	103.125.233.33	0	1	100
+hk-hkg-wg-301	hk	Hong Kong	hkg	Hong Kong	1	0	M247	146.70.224.2	0	1	100
+hk-hkg-wg-302	hk	Hong Kong	hkg	Hong Kong	1	0	M247	146.70.224.66	0	1	100
+hk-hkg-wg-303	hk	Hong Kong	hkg	Hong Kong	1	0	M247	146.70.224.196	0	1	100
+hu-bud-wg-101	hu	Hungary	bud	Budapest	1	0	M247	146.70.196.194	0	1	100
+hu-bud-wg-102	hu	Hungary	bud	Budapest	1	0	M247	146.70.196.130	0	1	100
+hu-bud-wg-201	hu	Hungary	bud	Budapest	1	0	DataPacket	79.127.182.130	0	1	100
+hu-bud-wg-202	hu	Hungary	bud	Budapest	1	0	DataPacket	79.127.182.160	0	1	100
+id-jpu-wg-001	id	Indonesia	jpu	Jakarta	1	0	Zenlayer	129.227.46.130	0	1	100
+id-jpu-wg-002	id	Indonesia	jpu	Jakarta	1	0	Zenlayer	129.227.46.162	0	1	100
+ie-dub-wg-101	ie	Ireland	dub	Dublin	1	0	M247	146.70.189.2	1	1	100
+ie-dub-wg-102	ie	Ireland	dub	Dublin	1	0	M247	146.70.189.130	0	1	100
+ie-dub-wg-103	ie	Ireland	dub	Dublin	1	0	M247	130.195.213.130	0	1	100
+il-tlv-wg-101	il	Israel	tlv	Tel Aviv	1	0	DataPacket	169.150.227.197	0	1	100
+il-tlv-wg-102	il	Israel	tlv	Tel Aviv	1	0	DataPacket	169.150.227.210	0	1	100
+il-tlv-wg-103	il	Israel	tlv	Tel Aviv	1	0	DataPacket	169.150.227.222	0	1	100
+it-mil-wg-001	it	Italy	mil	Milan	1	0	DataPacket	178.249.211.66	0	1	200
+it-mil-wg-002	it	Italy	mil	Milan	1	0	DataPacket	178.249.211.79	0	1	200
+it-mil-wg-003	it	Italy	mil	Milan	1	0	DataPacket	178.249.211.92	0	1	200
+it-mil-wg-201	it	Italy	mil	Milan	1	0	M247	146.70.225.2	0	1	100
+it-mil-wg-202	it	Italy	mil	Milan	1	0	M247	146.70.225.130	0	1	100
+it-mil-wg-203	it	Italy	mil	Milan	1	0	M247	135.136.125.2	0	1	100
+it-pmo-wg-001	it	Italy	pmo	Palermo	1	0	DataPacket	149.22.91.66	0	1	100
+it-pmo-wg-002	it	Italy	pmo	Palermo	1	0	DataPacket	149.22.91.79	0	1	100
+jp-osa-wg-101	jp	Japan	osa	Osaka	1	1	xtom	194.127.166.2	1	1	100
+jp-osa-wg-102	jp	Japan	osa	Osaka	1	1	xtom	194.127.166.81	1	1	100
+jp-osa-wg-103	jp	Japan	osa	Osaka	1	1	xtom	194.127.166.161	1	1	100
+jp-tyo-wg-001	jp	Japan	tyo	Tokyo	1	0	DataPacket	138.199.21.239	1	1	200
+jp-tyo-wg-002	jp	Japan	tyo	Tokyo	0	0	DataPacket	138.199.21.226	0	1	200
+jp-tyo-wg-101	jp	Japan	tyo	Tokyo	1	1	xtom	185.254.75.2	1	1	100
+jp-tyo-wg-102	jp	Japan	tyo	Tokyo	1	1	xtom	194.36.25.2	1	1	100
+jp-tyo-wg-201	jp	Japan	tyo	Tokyo	1	0	M247	146.70.201.2	1	1	100
+jp-tyo-wg-202	jp	Japan	tyo	Tokyo	1	0	M247	146.70.201.130	1	1	100
+jp-tyo-wg-203	jp	Japan	tyo	Tokyo	1	0	M247	135.136.55.2	1	1	100
+my-kul-wg-001	my	Malaysia	kul	Kuala Lumpur	1	0	Zenlayer	98.98.47.130	0	1	100
+my-kul-wg-002	my	Malaysia	kul	Kuala Lumpur	1	0	Zenlayer	162.128.129.98	0	1	100
+mx-qro-wg-001	mx	Mexico	qro	Queretaro	1	0	DataPacket	149.88.22.129	1	1	100
+mx-qro-wg-002	mx	Mexico	qro	Queretaro	1	0	DataPacket	149.88.22.142	0	1	100
+mx-qro-wg-003	mx	Mexico	qro	Queretaro	1	0	DataPacket	149.88.22.155	0	1	100
+mx-qro-wg-004	mx	Mexico	qro	Queretaro	1	0	DataPacket	149.88.22.168	0	1	100
+nl-ams-wg-004	nl	Netherlands	ams	Amsterdam	1	1	31173	193.32.249.69	0	1	50
+nl-ams-wg-005	nl	Netherlands	ams	Amsterdam	1	1	31173	193.32.249.70	0	1	50
+nl-ams-wg-006	nl	Netherlands	ams	Amsterdam	1	1	31173	185.65.134.86	0	1	50
+nl-ams-wg-007	nl	Netherlands	ams	Amsterdam	1	1	31173	185.65.134.76	0	1	50
+nl-ams-wg-008	nl	Netherlands	ams	Amsterdam	1	1	31173	193.32.249.73	0	1	50
+nl-ams-wg-201	nl	Netherlands	ams	Amsterdam	1	0	DataPacket	169.150.196.2	1	1	100
+nl-ams-wg-202	nl	Netherlands	ams	Amsterdam	1	0	DataPacket	169.150.196.15	0	1	100
+nl-ams-wg-203	nl	Netherlands	ams	Amsterdam	1	0	DataPacket	169.150.196.28	0	1	100
+nl-ams-wg-301	nl	Netherlands	ams	Amsterdam	1	1	xtom	185.184.222.3	1	1	100
+nl-ams-wg-302	nl	Netherlands	ams	Amsterdam	1	1	xtom	185.184.222.166	1	1	100
+nl-ams-wg-303	nl	Netherlands	ams	Amsterdam	1	1	xtom	185.184.222.209	1	1	100
+nl-ams-wg-401	nl	Netherlands	ams	Amsterdam	0	0	HostRoyale	109.104.134.3	0	1	100
+nl-ams-wg-402	nl	Netherlands	ams	Amsterdam	0	0	HostRoyale	62.101.160.3	0	1	100
+nz-akl-wg-301	nz	New Zealand	akl	Auckland	1	0	hostuniversal	103.75.11.50	0	1	100
+nz-akl-wg-302	nz	New Zealand	akl	Auckland	1	0	hostuniversal	103.75.11.66	0	1	100
+nz-akl-wg-303	nz	New Zealand	akl	Auckland	1	0	hostuniversal	103.75.11.98	0	1	100
+ng-los-wg-001	ng	Nigeria	los	Lagos	1	0	DataPacket	79.127.149.130	0	1	100
+ng-los-wg-002	ng	Nigeria	los	Lagos	1	0	DataPacket	79.127.149.159	0	1	100
+no-osl-wg-001	no	Norway	osl	Oslo	1	1	Blix	176.125.235.71	1	1	100
+no-osl-wg-002	no	Norway	osl	Oslo	1	1	Blix	176.125.235.72	1	1	100
+no-osl-wg-003	no	Norway	osl	Oslo	1	1	Blix	176.125.235.73	1	1	100
+no-osl-wg-101	no	Norway	osl	Oslo	1	1	31173	141.98.253.5	0	1	100
+no-osl-wg-102	no	Norway	osl	Oslo	1	1	31173	141.98.253.85	0	1	100
+no-osl-wg-103	no	Norway	osl	Oslo	1	1	31173	141.98.253.165	0	1	100
+no-svg-wg-001	no	Norway	svg	Stavanger	1	1	Blix	194.127.199.2	0	1	300
+no-svg-wg-002	no	Norway	svg	Stavanger	1	1	Blix	194.127.199.31	0	1	300
+no-svg-wg-003	no	Norway	svg	Stavanger	1	1	Blix	194.127.199.62	0	1	300
+no-svg-wg-004	no	Norway	svg	Stavanger	1	1	Blix	194.127.199.93	0	1	300
+pe-lim-wg-001	pe	Peru	lim	Lima	1	0	DataPacket	95.173.223.130	0	1	100
+pe-lim-wg-002	pe	Peru	lim	Lima	1	0	DataPacket	95.173.223.159	0	1	100
+ph-mnl-wg-001	ph	Philippines	mnl	Manila	1	0	Zenlayer	129.227.118.162	0	1	100
+ph-mnl-wg-002	ph	Philippines	mnl	Manila	1	0	Zenlayer	156.59.127.194	0	1	100
+pl-waw-wg-101	pl	Poland	waw	Warsaw	1	0	DataPacket	45.134.212.66	0	1	100
+pl-waw-wg-102	pl	Poland	waw	Warsaw	1	0	DataPacket	45.134.212.79	0	1	100
+pl-waw-wg-103	pl	Poland	waw	Warsaw	1	0	DataPacket	45.134.212.92	0	1	100
+pl-waw-wg-201	pl	Poland	waw	Warsaw	1	0	M247	45.128.38.226	0	1	100
+pl-waw-wg-202	pl	Poland	waw	Warsaw	1	0	M247	146.70.144.34	0	1	100
+pt-lis-wg-201	pt	Portugal	lis	Lisbon	1	0	DataPacket	149.88.20.206	0	1	100
+pt-lis-wg-202	pt	Portugal	lis	Lisbon	1	0	DataPacket	149.88.20.193	0	1	100
+pt-lis-wg-301	pt	Portugal	lis	Lisbon	0	0	HostRoyale	185.92.210.195	0	1	100
+pt-lis-wg-302	pt	Portugal	lis	Lisbon	0	0	HostRoyale	185.92.210.225	0	1	100
+ro-buh-wg-011	ro	Romania	buh	Bucharest	1	0	M247	37.120.246.130	1	1	0
+ro-buh-wg-012	ro	Romania	buh	Bucharest	1	0	M247	135.136.63.2	1	1	100
+ro-buh-wg-013	ro	Romania	buh	Bucharest	1	0	M247	135.136.63.130	1	1	0
+rs-beg-wg-101	rs	Serbia	beg	Belgrade	1	0	M247	146.70.193.2	0	1	100
+rs-beg-wg-102	rs	Serbia	beg	Belgrade	1	0	M247	146.70.193.130	0	1	100
+sg-sin-wg-001	sg	Singapore	sin	Singapore	1	0	DataPacket	138.199.60.2	1	1	100
+sg-sin-wg-002	sg	Singapore	sin	Singapore	1	0	DataPacket	138.199.60.15	1	1	100
+sg-sin-wg-003	sg	Singapore	sin	Singapore	1	0	DataPacket	138.199.60.28	0	1	100
+sg-sin-wg-101	sg	Singapore	sin	Singapore	1	0	M247	146.70.199.2	1	1	100
+sg-sin-wg-102	sg	Singapore	sin	Singapore	1	0	M247	146.70.199.130	1	1	100
+sg-sin-wg-103	sg	Singapore	sin	Singapore	1	0	M247	135.136.98.130	1	1	100
+sk-bts-wg-001	sk	Slovakia	bts	Bratislava	1	0	DataPacket	138.199.34.129	0	1	100
+sk-bts-wg-002	sk	Slovakia	bts	Bratislava	1	0	DataPacket	138.199.34.143	0	1	100
+si-lju-wg-001	si	Slovenia	lju	Ljubljana	0	0	HostRoyale	93.115.0.3	0	1	100
+si-lju-wg-002	si	Slovenia	lju	Ljubljana	0	0	HostRoyale	93.115.0.33	0	1	100
+za-jnb-wg-001	za	South Africa	jnb	Johannesburg	1	0	DataPacket	154.47.30.130	0	1	100
+za-jnb-wg-002	za	South Africa	jnb	Johannesburg	1	0	DataPacket	154.47.30.143	0	1	100
+es-bcn-wg-001	es	Spain	bcn	Barcelona	0	0	HostRoyale	185.188.61.195	0	1	100
+es-bcn-wg-002	es	Spain	bcn	Barcelona	0	0	HostRoyale	185.188.61.225	0	1	100
+es-bcn-wg-101	es	Spain	bcn	Barcelona	1	0	M247	146.70.22.130	0	1	100
+es-bcn-wg-102	es	Spain	bcn	Barcelona	1	0	M247	135.136.126.2	0	1	100
+es-bcn-wg-103	es	Spain	bcn	Barcelona	1	0	M247	135.136.126.130	0	1	100
+es-mad-wg-101	es	Spain	mad	Madrid	1	0	DataPacket	45.134.213.194	0	1	100
+es-mad-wg-102	es	Spain	mad	Madrid	1	0	DataPacket	45.134.213.207	0	1	100
+es-mad-wg-203	es	Spain	mad	Madrid	1	0	M247	146.70.74.98	1	1	100
+es-mad-wg-204	es	Spain	mad	Madrid	1	0	M247	135.136.16.130	1	1	100
+es-mad-wg-205	es	Spain	mad	Madrid	1	0	M247	135.136.4.130	1	1	100
+es-vlc-wg-001	es	Spain	vlc	Valencia	0	0	HostRoyale	193.19.207.195	0	1	100
+es-vlc-wg-002	es	Spain	vlc	Valencia	0	0	HostRoyale	193.19.207.225	0	1	100
+se-got-wg-001	se	Sweden	got	Gothenburg	1	1	31173	185.213.154.66	0	1	1
+se-got-wg-002	se	Sweden	got	Gothenburg	1	1	31173	185.213.154.67	0	1	1
+se-got-wg-003	se	Sweden	got	Gothenburg	1	1	31173	185.213.154.68	0	1	100
+se-got-wg-004	se	Sweden	got	Gothenburg	1	1	31173	185.213.154.69	0	1	100
+se-got-wg-005	se	Sweden	got	Gothenburg	1	1	31173	185.209.199.2	0	1	100
+se-got-wg-006	se	Sweden	got	Gothenburg	0	1	31173	185.209.199.7	1	1	100
+se-got-wg-007	se	Sweden	got	Gothenburg	1	1	31173	185.209.199.12	0	1	100
+se-got-wg-008	se	Sweden	got	Gothenburg	0	1	31173	185.209.199.17	0	1	100
+se-got-wg-101	se	Sweden	got	Gothenburg	1	1	31173	185.213.154.70	0	1	100
+se-mma-wg-001	se	Sweden	mma	Malmö	1	1	31173	193.138.218.220	0	1	100
+se-mma-wg-002	se	Sweden	mma	Malmö	1	1	31173	193.138.218.80	0	1	0
+se-mma-wg-003	se	Sweden	mma	Malmö	0	1	31173	193.138.218.83	0	1	0
+se-mma-wg-004	se	Sweden	mma	Malmö	1	1	31173	193.138.218.130	0	1	100
+se-mma-wg-005	se	Sweden	mma	Malmö	0	1	31173	193.138.218.82	0	1	0
+se-mma-wg-011	se	Sweden	mma	Malmö	1	1	31173	141.98.255.94	0	1	100
+se-mma-wg-012	se	Sweden	mma	Malmö	1	1	31173	141.98.255.97	0	1	100
+se-mma-wg-101	se	Sweden	mma	Malmö	0	1	31173	45.83.220.68	0	1	200
+se-mma-wg-102	se	Sweden	mma	Malmö	1	1	31173	45.83.220.69	0	1	200
+se-mma-wg-103	se	Sweden	mma	Malmö	1	1	31173	45.83.220.70	0	1	0
+se-mma-wg-111	se	Sweden	mma	Malmö	1	1	31173	45.129.59.19	1	1	2
+se-mma-wg-112	se	Sweden	mma	Malmö	1	1	31173	45.129.59.129	1	1	2
+se-sto-wg-001	se	Sweden	sto	Stockholm	1	1	31173	185.195.233.76	0	1	100
+se-sto-wg-002	se	Sweden	sto	Stockholm	1	1	31173	185.65.135.67	0	1	100
+se-sto-wg-003	se	Sweden	sto	Stockholm	1	1	31173	185.65.135.68	0	1	100
+se-sto-wg-007	se	Sweden	sto	Stockholm	0	1	31173	185.65.135.70	0	1	100
+se-sto-wg-008	se	Sweden	sto	Stockholm	1	1	31173	185.65.135.71	0	1	100
+se-sto-wg-009	se	Sweden	sto	Stockholm	1	1	31173	185.195.233.69	1	1	1
+se-sto-wg-010	se	Sweden	sto	Stockholm	1	1	31173	185.195.233.70	0	1	1
+se-sto-wg-011	se	Sweden	sto	Stockholm	1	1	31173	185.195.233.71	0	1	100
+se-sto-wg-201	se	Sweden	sto	Stockholm	1	1	DataPacket	89.37.63.10	0	1	300
+se-sto-wg-202	se	Sweden	sto	Stockholm	1	1	DataPacket	89.37.63.66	0	1	300
+se-sto-wg-203	se	Sweden	sto	Stockholm	1	1	DataPacket	89.37.63.129	0	1	300
+se-sto-wg-204	se	Sweden	sto	Stockholm	1	1	DataPacket	89.37.63.190	0	1	300
+se-sto-wg-205	se	Sweden	sto	Stockholm	1	1	DataPacket	170.62.100.10	1	1	300
+se-sto-wg-206	se	Sweden	sto	Stockholm	1	1	DataPacket	170.62.100.66	1	1	300
+se-sto-wg-207	se	Sweden	sto	Stockholm	1	1	DataPacket	170.62.100.129	1	1	300
+se-sto-wg-208	se	Sweden	sto	Stockholm	1	1	DataPacket	170.62.100.170	1	1	300
+se-sto-wg-209	se	Sweden	sto	Stockholm	1	1	DataPacket	170.62.100.211	1	1	300
+ch-zrh-wg-001	ch	Switzerland	zrh	Zurich	1	1	31173	193.32.127.71	0	1	100
+ch-zrh-wg-002	ch	Switzerland	zrh	Zurich	1	1	31173	193.32.127.70	0	1	100
+ch-zrh-wg-003	ch	Switzerland	zrh	Zurich	1	1	31173	193.32.127.72	0	1	100
+ch-zrh-wg-004	ch	Switzerland	zrh	Zurich	1	1	31173	193.32.127.69	0	1	100
+ch-zrh-wg-201	ch	Switzerland	zrh	Zurich	1	0	PrivateLayer	179.43.189.66	0	1	100
+ch-zrh-wg-202	ch	Switzerland	zrh	Zurich	1	0	PrivateLayer	46.19.136.226	0	1	100
+ch-zrh-wg-401	ch	Switzerland	zrh	Zurich	1	0	DataPacket	138.199.6.194	1	1	80
+ch-zrh-wg-402	ch	Switzerland	zrh	Zurich	1	0	DataPacket	138.199.6.207	0	1	80
+ch-zrh-wg-403	ch	Switzerland	zrh	Zurich	1	0	DataPacket	138.199.6.220	0	1	80
+ch-zrh-wg-404	ch	Switzerland	zrh	Zurich	1	0	DataPacket	138.199.6.233	0	1	80
+ch-zrh-wg-501	ch	Switzerland	zrh	Zurich	1	0	M247	146.70.134.2	1	1	100
+ch-zrh-wg-502	ch	Switzerland	zrh	Zurich	1	0	M247	135.136.18.194	1	1	100
+ch-zrh-wg-503	ch	Switzerland	zrh	Zurich	1	0	M247	77.243.184.2	1	1	200
+ch-zrh-wg-504	ch	Switzerland	zrh	Zurich	1	0	M247	77.243.184.130	1	1	200
+th-bkk-wg-001	th	Thailand	bkk	Bangkok	1	0	Zenlayer	156.59.50.194	0	1	100
+th-bkk-wg-002	th	Thailand	bkk	Bangkok	1	0	Zenlayer	156.59.50.226	0	1	100
+tr-ist-wg-001	tr	Turkey	ist	Istanbul	1	0	DataPacket	149.102.229.129	0	1	100
+tr-ist-wg-002	tr	Turkey	ist	Istanbul	1	0	DataPacket	149.102.229.158	0	1	100
+gb-glw-wg-001	gb	UK	glw	Glasgow	0	0	HostRoyale	185.201.188.3	0	1	100
+gb-glw-wg-002	gb	UK	glw	Glasgow	0	0	HostRoyale	185.201.188.33	0	1	100
+gb-lon-wg-001	gb	UK	lon	London	1	1	31173	141.98.252.67	0	1	100
+gb-lon-wg-002	gb	UK	lon	London	1	1	31173	141.98.252.68	0	1	1
+gb-lon-wg-003	gb	UK	lon	London	1	1	31173	185.195.232.66	0	1	100
+gb-lon-wg-004	gb	UK	lon	London	1	1	31173	185.195.232.67	0	1	100
+gb-lon-wg-005	gb	UK	lon	London	1	1	31173	185.195.232.68	0	1	100
+gb-lon-wg-006	gb	UK	lon	London	1	1	31173	185.195.232.69	0	1	100
+gb-lon-wg-007	gb	UK	lon	London	1	1	31173	185.195.232.70	0	1	100
+gb-lon-wg-008	gb	UK	lon	London	1	1	31173	141.98.252.138	1	1	1
+gb-lon-wg-101	gb	UK	lon	London	1	1	xtom	45.66.219.3	0	1	100
+gb-lon-wg-102	gb	UK	lon	London	1	1	xtom	45.66.219.166	0	1	100
+gb-lon-wg-103	gb	UK	lon	London	1	1	xtom	45.66.219.209	0	1	100
+gb-lon-wg-305	gb	UK	lon	London	1	0	M247	146.70.119.2	0	1	100
+gb-lon-wg-306	gb	UK	lon	London	1	0	M247	146.70.119.130	0	1	100
+gb-lon-wg-308	gb	UK	lon	London	1	0	M247	135.136.58.130	0	1	100
+gb-mnc-wg-001	gb	UK	mnc	Manchester	1	0	M247	146.70.132.2	1	1	200
+gb-mnc-wg-002	gb	UK	mnc	Manchester	1	0	M247	135.136.22.2	1	1	200
+gb-mnc-wg-003	gb	UK	mnc	Manchester	1	0	M247	135.136.22.130	1	1	100
+gb-mnc-wg-004	gb	UK	mnc	Manchester	1	0	M247	135.136.21.2	1	1	100
+gb-mnc-wg-201	gb	UK	mnc	Manchester	0	0	Veloxserv	167.160.13.3	0	1	400
+gb-mnc-wg-202	gb	UK	mnc	Manchester	1	0	Veloxserv	167.160.13.127	0	1	1
+us-qas-wg-101	us	USA	qas	Ashburn, VA	1	0	DataPacket	185.156.46.130	0	1	100
+us-qas-wg-102	us	USA	qas	Ashburn, VA	1	0	DataPacket	185.156.46.143	0	1	100
+us-qas-wg-103	us	USA	qas	Ashburn, VA	1	0	DataPacket	185.156.46.156	0	1	100
+us-qas-wg-201	us	USA	qas	Ashburn, VA	0	0	HostRoyale	103.81.230.3	0	1	100
+us-qas-wg-202	us	USA	qas	Ashburn, VA	0	0	HostRoyale	103.81.230.127	0	1	100
+us-qas-wg-203	us	USA	qas	Ashburn, VA	0	0	HostRoyale	103.81.231.3	0	1	100
+us-qas-wg-204	us	USA	qas	Ashburn, VA	0	0	HostRoyale	103.81.231.127	0	1	100
+us-qas-wg-301	us	USA	qas	Ashburn, VA	1	0	Tzulo	23.234.96.2	0	1	100
+us-qas-wg-302	us	USA	qas	Ashburn, VA	1	0	Tzulo	23.234.96.127	0	1	100
+us-qas-wg-303	us	USA	qas	Ashburn, VA	1	0	Tzulo	23.234.97.2	0	1	100
+us-qas-wg-304	us	USA	qas	Ashburn, VA	1	0	Tzulo	23.234.97.127	0	1	100
+us-qas-wg-305	us	USA	qas	Ashburn, VA	1	0	Tzulo	23.234.98.2	0	1	100
+us-qas-wg-306	us	USA	qas	Ashburn, VA	1	0	Tzulo	23.234.98.127	0	1	100
+us-qas-wg-307	us	USA	qas	Ashburn, VA	1	0	Tzulo	23.234.99.2	0	1	100
+us-qas-wg-308	us	USA	qas	Ashburn, VA	1	0	Tzulo	23.234.99.127	0	1	100
+us-atl-wg-001	us	USA	atl	Atlanta, GA	1	0	DataPacket	45.134.140.130	0	1	100
+us-atl-wg-002	us	USA	atl	Atlanta, GA	1	0	DataPacket	45.134.140.143	0	1	100
+us-atl-wg-401	us	USA	atl	Atlanta, GA	1	0	Tzulo	23.234.108.3	0	1	100
+us-atl-wg-402	us	USA	atl	Atlanta, GA	1	0	Tzulo	23.234.108.127	0	1	100
+us-atl-wg-403	us	USA	atl	Atlanta, GA	1	0	Tzulo	23.234.109.3	0	1	100
+us-atl-wg-404	us	USA	atl	Atlanta, GA	1	0	Tzulo	23.234.109.127	0	1	100
+us-atl-wg-405	us	USA	atl	Atlanta, GA	1	0	Tzulo	23.234.110.3	0	1	100
+us-atl-wg-406	us	USA	atl	Atlanta, GA	1	0	Tzulo	23.234.110.127	0	1	100
+us-atl-wg-407	us	USA	atl	Atlanta, GA	1	0	Tzulo	23.234.111.3	0	1	100
+us-atl-wg-408	us	USA	atl	Atlanta, GA	1	0	Tzulo	23.234.111.127	0	1	100
+us-bos-wg-001	us	USA	bos	Boston, MA	0	0	HostRoyale	43.225.189.131	0	1	100
+us-bos-wg-002	us	USA	bos	Boston, MA	0	0	HostRoyale	43.225.189.162	0	1	100
+us-bos-wg-101	us	USA	bos	Boston, MA	1	0	DataPacket	149.40.50.98	0	1	100
+us-bos-wg-102	us	USA	bos	Boston, MA	1	0	DataPacket	149.40.50.112	0	1	100
+us-chi-wg-101	us	USA	chi	Chicago, IL	1	0	M247	135.136.54.2	0	1	100
+us-chi-wg-102	us	USA	chi	Chicago, IL	1	0	M247	135.136.54.130	0	1	100
+us-chi-wg-103	us	USA	chi	Chicago, IL	1	0	M247	66.234.159.130	0	1	100
+us-chi-wg-201	us	USA	chi	Chicago, IL	1	0	DataPacket	87.249.134.1	1	1	1
+us-chi-wg-202	us	USA	chi	Chicago, IL	1	0	DataPacket	87.249.134.14	0	1	100
+us-chi-wg-203	us	USA	chi	Chicago, IL	1	0	DataPacket	87.249.134.27	0	1	100
+us-chi-wg-301	us	USA	chi	Chicago, IL	1	0	Tzulo	68.235.46.2	1	1	200
+us-chi-wg-302	us	USA	chi	Chicago, IL	1	0	Tzulo	68.235.46.33	1	1	200
+us-chi-wg-303	us	USA	chi	Chicago, IL	1	0	Tzulo	68.235.46.64	1	1	200
+us-chi-wg-304	us	USA	chi	Chicago, IL	1	0	Tzulo	68.235.46.95	1	1	200
+us-chi-wg-305	us	USA	chi	Chicago, IL	1	0	Tzulo	68.235.46.126	0	1	200
+us-chi-wg-306	us	USA	chi	Chicago, IL	1	0	Tzulo	68.235.46.157	0	1	200
+us-chi-wg-307	us	USA	chi	Chicago, IL	1	0	Tzulo	68.235.46.188	0	1	200
+us-chi-wg-308	us	USA	chi	Chicago, IL	1	0	Tzulo	68.235.46.209	0	1	200
+us-chi-wg-309	us	USA	chi	Chicago, IL	1	0	Tzulo	173.249.252.2	0	1	100
+us-chi-wg-310	us	USA	chi	Chicago, IL	1	0	Tzulo	173.249.252.127	0	1	100
+us-chi-wg-311	us	USA	chi	Chicago, IL	1	0	Tzulo	173.249.253.2	0	1	100
+us-chi-wg-312	us	USA	chi	Chicago, IL	1	0	Tzulo	173.249.253.127	0	1	100
+us-chi-wg-313	us	USA	chi	Chicago, IL	1	0	Tzulo	173.249.254.2	0	1	100
+us-chi-wg-314	us	USA	chi	Chicago, IL	1	0	Tzulo	173.249.254.127	0	1	100
+us-chi-wg-315	us	USA	chi	Chicago, IL	1	0	Tzulo	173.249.255.2	1	1	100
+us-chi-wg-316	us	USA	chi	Chicago, IL	1	0	Tzulo	173.249.255.127	1	1	100
+us-dal-wg-001	us	USA	dal	Dallas, TX	1	0	M247	146.70.211.130	0	1	100
+us-dal-wg-003	us	USA	dal	Dallas, TX	1	0	M247	135.136.101.2	0	1	100
+us-dal-wg-401	us	USA	dal	Dallas, TX	1	0	DataPacket	37.19.200.156	0	1	100
+us-dal-wg-402	us	USA	dal	Dallas, TX	1	0	DataPacket	37.19.200.143	0	1	100
+us-dal-wg-403	us	USA	dal	Dallas, TX	1	0	DataPacket	37.19.200.130	0	1	100
+us-dal-wg-601	us	USA	dal	Dallas, TX	0	0	HostRoyale	103.102.246.3	0	1	100
+us-dal-wg-602	us	USA	dal	Dallas, TX	0	0	HostRoyale	103.102.246.127	0	1	100
+us-dal-wg-603	us	USA	dal	Dallas, TX	0	0	HostRoyale	103.102.247.3	0	1	100
+us-dal-wg-604	us	USA	dal	Dallas, TX	0	0	HostRoyale	103.102.247.127	0	1	100
+us-dal-wg-701	us	USA	dal	Dallas, TX	1	0	Tzulo	23.234.104.2	0	1	100
+us-dal-wg-702	us	USA	dal	Dallas, TX	1	0	Tzulo	23.234.104.127	0	1	100
+us-dal-wg-703	us	USA	dal	Dallas, TX	1	0	Tzulo	23.234.105.2	0	1	100
+us-dal-wg-704	us	USA	dal	Dallas, TX	1	0	Tzulo	23.234.105.127	0	1	100
+us-dal-wg-705	us	USA	dal	Dallas, TX	1	0	Tzulo	23.234.106.2	0	1	100
+us-dal-wg-706	us	USA	dal	Dallas, TX	1	0	Tzulo	23.234.106.127	0	1	100
+us-dal-wg-707	us	USA	dal	Dallas, TX	1	0	Tzulo	23.234.107.2	0	1	100
+us-dal-wg-708	us	USA	dal	Dallas, TX	1	0	Tzulo	23.234.107.127	0	1	100
+us-den-wg-101	us	USA	den	Denver, CO	1	0	DataPacket	37.19.210.1	0	1	100
+us-den-wg-102	us	USA	den	Denver, CO	1	0	DataPacket	37.19.210.14	0	1	100
+us-den-wg-103	us	USA	den	Denver, CO	1	0	DataPacket	37.19.210.27	0	1	100
+us-den-wg-201	us	USA	den	Denver, CO	1	0	Tzulo	23.234.68.2	1	1	0
+us-den-wg-202	us	USA	den	Denver, CO	1	0	Tzulo	23.234.68.127	0	1	0
+us-den-wg-203	us	USA	den	Denver, CO	1	0	Tzulo	23.234.69.2	0	1	0
+us-den-wg-204	us	USA	den	Denver, CO	1	0	Tzulo	23.234.69.127	1	1	0
+us-den-wg-205	us	USA	den	Denver, CO	1	0	Tzulo	23.234.70.2	0	1	0
+us-den-wg-206	us	USA	den	Denver, CO	1	0	Tzulo	23.234.70.127	0	1	0
+us-den-wg-207	us	USA	den	Denver, CO	1	0	Tzulo	23.234.71.2	0	1	0
+us-den-wg-208	us	USA	den	Denver, CO	1	0	Tzulo	23.234.71.127	0	1	0
+us-det-wg-001	us	USA	det	Detroit, MI	0	0	HostRoyale	185.141.119.131	0	1	100
+us-det-wg-002	us	USA	det	Detroit, MI	0	0	HostRoyale	185.141.119.161	0	1	100
+us-hou-wg-001	us	USA	hou	Houston, TX	1	0	DataPacket	37.19.221.130	0	1	200
+us-hou-wg-002	us	USA	hou	Houston, TX	1	0	DataPacket	37.19.221.143	0	1	200
+us-hou-wg-003	us	USA	hou	Houston, TX	1	0	DataPacket	37.19.221.156	0	1	200
+us-hou-wg-004	us	USA	hou	Houston, TX	1	0	DataPacket	37.19.221.169	0	1	200
+us-mkc-wg-001	us	USA	mkc	Kansas City, MO	1	0	Tzulo	23.234.116.3	1	1	100
+us-mkc-wg-002	us	USA	mkc	Kansas City, MO	1	0	Tzulo	23.234.116.127	1	1	100
+us-mkc-wg-003	us	USA	mkc	Kansas City, MO	1	0	Tzulo	23.234.117.3	0	1	100
+us-mkc-wg-004	us	USA	mkc	Kansas City, MO	1	0	Tzulo	23.234.117.127	0	1	100
+us-mkc-wg-005	us	USA	mkc	Kansas City, MO	1	0	Tzulo	23.234.118.3	0	1	100
+us-mkc-wg-006	us	USA	mkc	Kansas City, MO	1	0	Tzulo	23.234.118.127	0	1	100
+us-mkc-wg-007	us	USA	mkc	Kansas City, MO	1	0	Tzulo	23.234.119.3	0	1	100
+us-mkc-wg-008	us	USA	mkc	Kansas City, MO	1	0	Tzulo	23.234.119.127	0	1	100
+us-mkc-wg-101	us	USA	mkc	Kansas City, MO	1	0	hostuniversal	155.2.191.3	0	1	100
+us-mkc-wg-102	us	USA	mkc	Kansas City, MO	1	0	hostuniversal	155.2.191.53	0	1	100
+us-mkc-wg-103	us	USA	mkc	Kansas City, MO	1	0	hostuniversal	155.2.191.103	0	1	100
+us-mkc-wg-104	us	USA	mkc	Kansas City, MO	1	0	hostuniversal	155.2.191.153	0	1	100
+us-mkc-wg-105	us	USA	mkc	Kansas City, MO	1	0	hostuniversal	155.2.191.203	0	1	100
+us-lax-wg-001	us	USA	lax	Los Angeles, CA	1	0	Tzulo	23.234.72.2	1	1	100
+us-lax-wg-002	us	USA	lax	Los Angeles, CA	1	0	Tzulo	23.234.72.127	1	1	100
+us-lax-wg-003	us	USA	lax	Los Angeles, CA	1	0	Tzulo	23.234.73.2	0	1	100
+us-lax-wg-004	us	USA	lax	Los Angeles, CA	1	0	Tzulo	23.234.73.127	0	1	100
+us-lax-wg-005	us	USA	lax	Los Angeles, CA	1	0	Tzulo	23.234.74.2	0	1	100
+us-lax-wg-006	us	USA	lax	Los Angeles, CA	1	0	Tzulo	23.234.74.127	0	1	100
+us-lax-wg-007	us	USA	lax	Los Angeles, CA	1	0	Tzulo	23.234.75.2	0	1	100
+us-lax-wg-008	us	USA	lax	Los Angeles, CA	1	0	Tzulo	23.234.75.127	0	1	100
+us-lax-wg-201	us	USA	lax	Los Angeles, CA	0	0	DataPacket	169.150.203.2	0	1	100
+us-lax-wg-202	us	USA	lax	Los Angeles, CA	1	0	DataPacket	169.150.203.15	0	1	100
+us-lax-wg-203	us	USA	lax	Los Angeles, CA	1	0	DataPacket	169.150.203.28	1	1	1
+us-lax-wg-401	us	USA	lax	Los Angeles, CA	1	0	M247	146.70.173.2	1	1	100
+us-lax-wg-402	us	USA	lax	Los Angeles, CA	1	0	M247	146.70.173.130	1	1	100
+us-lax-wg-403	us	USA	lax	Los Angeles, CA	1	0	M247	146.70.172.2	1	1	100
+us-lax-wg-404	us	USA	lax	Los Angeles, CA	1	0	M247	146.70.172.130	1	1	100
+us-lax-wg-405	us	USA	lax	Los Angeles, CA	1	0	M247	89.45.4.130	1	1	100
+us-lax-wg-406	us	USA	lax	Los Angeles, CA	1	0	M247	146.70.174.2	1	1	100
+us-lax-wg-601	us	USA	lax	Los Angeles, CA	1	0	xtom	23.162.40.3	0	1	100
+us-lax-wg-602	us	USA	lax	Los Angeles, CA	1	0	xtom	23.162.40.127	0	1	100
+us-lax-wg-603	us	USA	lax	Los Angeles, CA	1	0	xtom	23.159.216.3	0	1	100
+us-lax-wg-604	us	USA	lax	Los Angeles, CA	1	0	xtom	23.159.216.127	0	1	100
+us-lax-wg-605	us	USA	lax	Los Angeles, CA	1	0	xtom	23.160.24.3	0	1	100
+us-lax-wg-606	us	USA	lax	Los Angeles, CA	1	0	xtom	23.160.24.127	0	1	100
+us-lax-wg-607	us	USA	lax	Los Angeles, CA	1	0	xtom	23.168.216.3	0	1	100
+us-lax-wg-608	us	USA	lax	Los Angeles, CA	1	0	xtom	23.168.216.127	0	1	100
+us-lax-wg-701	us	USA	lax	Los Angeles, CA	0	0	HostRoyale	103.251.26.3	0	1	100
+us-lax-wg-702	us	USA	lax	Los Angeles, CA	0	0	HostRoyale	103.251.26.127	0	1	100
+us-lax-wg-703	us	USA	lax	Los Angeles, CA	0	0	HostRoyale	103.251.27.3	0	1	100
+us-lax-wg-704	us	USA	lax	Los Angeles, CA	0	0	HostRoyale	103.251.27.127	0	1	100
+us-txc-wg-001	us	USA	txc	McAllen, TX	1	0	DataPacket	79.127.222.194	0	1	100
+us-txc-wg-002	us	USA	txc	McAllen, TX	1	0	DataPacket	79.127.222.207	0	1	100
+us-mia-wg-001	us	USA	mia	Miami, FL	1	0	DataPacket	45.134.142.219	0	1	100
+us-mia-wg-002	us	USA	mia	Miami, FL	1	0	DataPacket	45.134.142.206	0	1	200
+us-mia-wg-003	us	USA	mia	Miami, FL	1	0	DataPacket	45.134.142.193	0	1	200
+us-mia-wg-101	us	USA	mia	Miami, FL	1	0	M247	146.70.187.2	1	1	100
+us-mia-wg-102	us	USA	mia	Miami, FL	1	0	M247	146.70.187.130	1	1	100
+us-mia-wg-103	us	USA	mia	Miami, FL	1	0	M247	135.136.36.2	1	1	100
+us-nyc-wg-001	us	USA	nyc	New York, NY	1	1	xtom	23.165.56.3	0	1	100
+us-nyc-wg-002	us	USA	nyc	New York, NY	1	1	xtom	23.165.8.3	0	1	100
+us-nyc-wg-003	us	USA	nyc	New York, NY	1	1	xtom	23.162.8.3	0	1	100
+us-nyc-wg-301	us	USA	nyc	New York, NY	1	0	DataPacket	143.244.47.65	0	1	100
+us-nyc-wg-302	us	USA	nyc	New York, NY	1	0	DataPacket	143.244.47.78	0	1	100
+us-nyc-wg-303	us	USA	nyc	New York, NY	1	0	DataPacket	143.244.47.91	0	1	1
+us-nyc-wg-501	us	USA	nyc	New York, NY	1	0	M247	146.70.165.2	0	1	100
+us-nyc-wg-502	us	USA	nyc	New York, NY	1	0	M247	146.70.165.130	0	1	100
+us-nyc-wg-503	us	USA	nyc	New York, NY	0	0	M247	146.70.165.194	0	1	100
+us-nyc-wg-504	us	USA	nyc	New York, NY	1	0	M247	146.70.166.130	0	1	100
+us-nyc-wg-505	us	USA	nyc	New York, NY	1	0	M247	146.70.166.194	0	1	100
+us-nyc-wg-506	us	USA	nyc	New York, NY	1	0	M247	146.70.165.66	0	1	100
+us-nyc-wg-601	us	USA	nyc	New York, NY	0	0	M247	146.70.185.2	0	1	1
+us-nyc-wg-602	us	USA	nyc	New York, NY	1	0	M247	146.70.168.130	0	1	100
+us-nyc-wg-603	us	USA	nyc	New York, NY	1	0	M247	146.70.168.66	0	1	100
+us-nyc-wg-604	us	USA	nyc	New York, NY	1	0	M247	146.70.171.66	0	1	100
+us-nyc-wg-605	us	USA	nyc	New York, NY	1	0	M247	146.70.171.130	0	1	100
+us-nyc-wg-606	us	USA	nyc	New York, NY	1	0	M247	146.70.168.194	0	1	100
+us-nyc-wg-801	us	USA	nyc	New York, NY	1	0	Tzulo	23.234.100.3	1	1	100
+us-nyc-wg-802	us	USA	nyc	New York, NY	1	0	Tzulo	23.234.100.127	1	1	100
+us-nyc-wg-803	us	USA	nyc	New York, NY	1	0	Tzulo	23.234.101.3	1	1	100
+us-nyc-wg-804	us	USA	nyc	New York, NY	1	0	Tzulo	23.234.101.127	1	1	100
+us-nyc-wg-805	us	USA	nyc	New York, NY	1	0	Tzulo	23.234.102.3	1	1	100
+us-nyc-wg-806	us	USA	nyc	New York, NY	1	0	Tzulo	23.234.102.127	1	1	100
+us-nyc-wg-807	us	USA	nyc	New York, NY	1	0	Tzulo	23.234.103.3	0	1	100
+us-nyc-wg-808	us	USA	nyc	New York, NY	1	0	Tzulo	23.234.103.127	0	1	100
+us-phx-wg-201	us	USA	phx	Phoenix, AZ	1	0	Tzulo	23.234.88.3	1	1	100
+us-phx-wg-202	us	USA	phx	Phoenix, AZ	1	0	Tzulo	23.234.88.127	1	1	100
+us-phx-wg-203	us	USA	phx	Phoenix, AZ	1	0	Tzulo	23.234.89.3	0	1	100
+us-phx-wg-204	us	USA	phx	Phoenix, AZ	1	0	Tzulo	23.234.89.127	0	1	100
+us-phx-wg-205	us	USA	phx	Phoenix, AZ	1	0	Tzulo	23.234.90.3	0	1	100
+us-phx-wg-206	us	USA	phx	Phoenix, AZ	1	0	Tzulo	23.234.90.127	0	1	100
+us-phx-wg-207	us	USA	phx	Phoenix, AZ	1	0	Tzulo	23.234.91.3	0	1	100
+us-phx-wg-208	us	USA	phx	Phoenix, AZ	1	0	Tzulo	23.234.91.127	0	1	100
+us-pdx-wg-001	us	USA	pdx	Portland, OR	1	1	xtom	23.167.56.2	1	1	100
+us-pdx-wg-002	us	USA	pdx	Portland, OR	1	1	xtom	23.166.200.3	1	1	100
+us-pdx-wg-003	us	USA	pdx	Portland, OR	1	1	xtom	23.167.40.2	1	1	100
+us-rag-wg-201	us	USA	rag	Raleigh, NC	1	0	Tzulo	23.234.76.2	0	1	100
+us-rag-wg-202	us	USA	rag	Raleigh, NC	1	0	Tzulo	23.234.76.127	0	1	100
+us-rag-wg-203	us	USA	rag	Raleigh, NC	1	0	Tzulo	23.234.77.2	0	1	100
+us-rag-wg-204	us	USA	rag	Raleigh, NC	1	0	Tzulo	23.234.77.127	1	1	100
+us-rag-wg-205	us	USA	rag	Raleigh, NC	1	0	Tzulo	23.234.78.2	1	1	100
+us-rag-wg-206	us	USA	rag	Raleigh, NC	1	0	Tzulo	23.234.78.127	0	1	100
+us-rag-wg-207	us	USA	rag	Raleigh, NC	1	0	Tzulo	23.234.79.2	0	1	100
+us-rag-wg-208	us	USA	rag	Raleigh, NC	0	0	Tzulo	23.234.79.127	0	1	100
+us-slc-wg-301	us	USA	slc	Salt Lake City, UT	1	0	Tzulo	23.234.112.3	0	1	100
+us-slc-wg-302	us	USA	slc	Salt Lake City, UT	1	0	Tzulo	23.234.112.127	0	1	100
+us-slc-wg-303	us	USA	slc	Salt Lake City, UT	1	0	Tzulo	23.234.113.3	0	1	100
+us-slc-wg-304	us	USA	slc	Salt Lake City, UT	1	0	Tzulo	23.234.113.127	0	1	100
+us-slc-wg-305	us	USA	slc	Salt Lake City, UT	1	0	Tzulo	23.234.114.3	0	1	100
+us-slc-wg-306	us	USA	slc	Salt Lake City, UT	1	0	Tzulo	23.234.114.127	0	1	100
+us-slc-wg-307	us	USA	slc	Salt Lake City, UT	1	0	Tzulo	23.234.115.3	0	1	100
+us-slc-wg-308	us	USA	slc	Salt Lake City, UT	1	0	Tzulo	23.234.115.127	0	1	100
+us-sfo-wg-001	us	USA	sfo	San Francisco, CA	0	0	HostRoyale	45.153.102.3	0	1	100
+us-sfo-wg-002	us	USA	sfo	San Francisco, CA	0	0	HostRoyale	194.126.179.3	0	1	100
+us-sjc-wg-001	us	USA	sjc	San Jose, CA	1	1	xtom	23.144.160.67	1	1	100
+us-sjc-wg-002	us	USA	sjc	San Jose, CA	1	1	xtom	23.144.160.86	1	1	100
+us-sjc-wg-003	us	USA	sjc	San Jose, CA	1	1	xtom	23.144.160.106	1	1	100
+us-sjc-wg-401	us	USA	sjc	San Jose, CA	1	0	DataPacket	79.127.217.34	0	1	100
+us-sjc-wg-402	us	USA	sjc	San Jose, CA	1	0	DataPacket	79.127.217.47	0	1	100
+us-sjc-wg-501	us	USA	sjc	San Jose, CA	1	0	Tzulo	23.234.92.3	0	1	100
+us-sjc-wg-502	us	USA	sjc	San Jose, CA	1	0	Tzulo	23.234.92.127	0	1	100
+us-sjc-wg-503	us	USA	sjc	San Jose, CA	1	0	Tzulo	23.234.93.3	0	1	100
+us-sjc-wg-504	us	USA	sjc	San Jose, CA	1	0	Tzulo	23.234.93.127	1	1	100
+us-sjc-wg-505	us	USA	sjc	San Jose, CA	1	0	Tzulo	23.234.94.3	1	1	100
+us-sjc-wg-506	us	USA	sjc	San Jose, CA	1	0	Tzulo	23.234.94.127	0	1	100
+us-sjc-wg-507	us	USA	sjc	San Jose, CA	1	0	Tzulo	23.234.95.3	0	1	100
+us-sjc-wg-508	us	USA	sjc	San Jose, CA	1	0	Tzulo	23.234.95.127	0	1	100
+us-sea-wg-001	us	USA	sea	Seattle, WA	1	0	DataPacket	138.199.43.91	0	1	100
+us-sea-wg-002	us	USA	sea	Seattle, WA	1	0	DataPacket	138.199.43.78	0	1	100
+us-sea-wg-003	us	USA	sea	Seattle, WA	1	0	DataPacket	138.199.43.65	0	1	100
+us-sea-wg-401	us	USA	sea	Seattle, WA	1	0	Tzulo	23.234.80.2	0	1	100
+us-sea-wg-402	us	USA	sea	Seattle, WA	1	0	Tzulo	23.234.80.127	0	1	100
+us-sea-wg-403	us	USA	sea	Seattle, WA	1	0	Tzulo	23.234.81.2	0	1	100
+us-sea-wg-404	us	USA	sea	Seattle, WA	1	0	Tzulo	23.234.81.127	0	1	100
+us-sea-wg-405	us	USA	sea	Seattle, WA	1	0	Tzulo	23.234.82.2	0	1	100
+us-sea-wg-406	us	USA	sea	Seattle, WA	1	0	Tzulo	23.234.82.127	0	1	100
+us-sea-wg-407	us	USA	sea	Seattle, WA	1	0	Tzulo	23.234.83.2	1	1	100
+us-sea-wg-408	us	USA	sea	Seattle, WA	1	0	Tzulo	23.234.83.127	1	1	100
+us-uyk-wg-201	us	USA	uyk	Secaucus, NJ	0	0	HostRoyale	104.36.50.3	0	1	100
+us-uyk-wg-202	us	USA	uyk	Secaucus, NJ	0	0	HostRoyale	104.36.50.33	0	1	100
+us-was-wg-001	us	USA	was	Washington DC	1	0	Zenlayer	185.213.193.3	0	1	100
+us-was-wg-002	us	USA	was	Washington DC	1	0	Zenlayer	185.213.193.127	0	1	100
+ua-iev-wg-001	ua	Ukraine	iev	Kyiv	1	0	DataPacket	149.102.240.79	0	1	100
+ua-iev-wg-002	ua	Ukraine	iev	Kyiv	1	0	DataPacket	149.102.240.66	0	1	100
