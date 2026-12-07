@@ -117,9 +117,25 @@ onScroll("vertical", 1, false)
 H.flush()
 check("horizontal and mid-gesture scroll ignored", #H.commands, ranBefore + 2)
 
+-- favourites.txt is not re-read every poll (m13)
+check("favourites read once at start", H.reads.log[FAV] ~= nil, true)
+local favReads = H.reads.log[FAV]
+local function poll1() update(); H.flush() end
+for _ = 1, 10 do poll1() end
+check("no re-read within 30 s of polls", H.reads.log[FAV], favReads)
+for _ = 1, 8 do poll1() end
+check("re-read after 30 s of polls", H.reads.log[FAV], favReads + 1)
+check("reads still within 4 in flight", H.reads.peak <= 4, true)
+
 -- Scroll with favourite servers: next/prev through them, wrapping
 f[FAV] = "city:se-sto\nserver:nl-ams-wg-001\nserver:ie-dub-wg-002\nbogus\nserver:se-sto-wg-001\n"
-settle()
+local beforeClick = H.reads.log[FAV]
+for _ = 1, 3 do poll1() end
+check("changed file not re-read without signal", H.reads.log[FAV], beforeClick)
+onClick() -- panel toggled: favourites may have changed
+poll1()
+poll1()
+check("re-read after panel toggle", H.reads.log[FAV], beforeClick + 1)
 onScroll("vertical", 1, true)
 H.flush()
 check("scroll next favourite", H.lastCommand(), B .. " use ie-dub-wg-002")

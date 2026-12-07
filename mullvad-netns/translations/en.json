@@ -9,6 +9,7 @@
   },
   "actions": {
     "close": "Close",
+    "undo": "Undo",
     "connect": "Connect",
     "disconnect": "Disconnect",
     "reconnect": "Reconnect",
@@ -70,6 +71,7 @@
     "title": "Favourites",
     "empty": "Star a country, city or server in Locations to keep it here.",
     "gone": "no longer in the relay list",
+    "removed": "{name}: removed from favourites",
     "city": "City",
     "country": "Country",
     "recent": "Recent",
@@ -113,7 +115,7 @@
     "multihop": "Multihop {entry} to {exit}",
     "single_hop": "Back on a single hop",
     "saved": "Saved",
-    "check_ok": "Check finished",
+    "check_ok": "Check finished \u2014 see Diagnostics",
     "relays_refreshed": "Relay list refreshed"
   },
   "error": {

@@ -15,6 +15,9 @@ local PARSE_ROWS = 150
 local status = R.parseStatus(nil)
 local window = R.parseWindow(nil)
 local favouriteHosts = {}
+local FAV_REREAD_POLLS = 15 -- x SLOW_MS = 30 s
+local favPolls = nil
+local favStale = false
 local byHost = {}
 local relaysTried = false
 local triedStamp = nil
@@ -122,6 +125,7 @@ local function poll()
     end
     paint()
   end)
+  if favPolls ~= nil then favPolls += 1 end
   local wp = windowPath()
   if wp ~= nil then
     read(wp, function(contents)
@@ -129,7 +133,10 @@ local function poll()
       paint()
     end)
   end
-  if dataDir ~= nil then
+  -- favourites.txt: once at start, after the panel was toggled, then at most every
+  -- FAV_REREAD_POLLS (no cross-script change signal exists). Own reads stay <= 4 in flight.
+  if dataDir ~= nil and (favPolls == nil or favStale or favPolls >= FAV_REREAD_POLLS) then
+    favPolls, favStale = 0, false
     read(dataDir .. "/favourites.txt", function(contents)
       favouriteHosts = R.serversOf(R.deserializeFavourites(contents))
     end)
@@ -145,6 +152,7 @@ function update()
 end
 
 function onClick()
+  favStale = true -- the panel may change favourites; re-read on the next poll
   noctalia.togglePanel(PANEL_ID)
 end
 

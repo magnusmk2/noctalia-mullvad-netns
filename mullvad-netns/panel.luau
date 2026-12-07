@@ -202,6 +202,13 @@ local function saveList(name, list)
   if not ok then noctalia.notifyError(tr("error.title"), tr("error.save_failed", { error = tostring(err) })) end
 end
 
+-- Rows shown in the Favourites view are fixed until the view is re-entered, so
+-- un-starring does not shift the rows below the pointer (the row turns into "removed - undo").
+local favSnap = nil
+local function snapshotFavourites()
+  favSnap = table.clone(favourites)
+end
+
 local function toggleFavourite(key)
   favourites = R.toggleFavourite(favourites, key)
   saveList("favourites", favourites)
@@ -453,9 +460,10 @@ local function headerCard()
   table.insert(buttons, commandButton("reconnect", tr("actions.reconnect"), "refresh", "outline", function() run("reconnect", {}, "reconnect") end, connected()))
   table.insert(buttons, commandButton("check", tr("actions.check"), "heartbeat", "outline", function()
     run("check", {}, "check", function(result)
-      setMessage(R.firstLine(result.stdout) ~= "" and R.firstLine(result.stdout) or tr("msg.check_ok"))
-    end, function(result)
       diag = R.limitLines((result.stdout or "") .. (result.stderr or ""), 60)
+    end, function()
+      setMessage(tr("msg.check_ok"))
+      view = "settings" -- show the output in Diagnostics
     end)
   end))
 
@@ -652,9 +660,19 @@ local function favouritesView()
   if #favourites == 0 then
     table.insert(rows, ui.label({ text = tr("favourites.empty"), fontSize = 12, color = "on_surface_variant", maxLines = 3 }))
   end
+  if favSnap == nil then snapshotFavourites() end
+  local shown = table.clone(favSnap :: {string})
   for _, key in ipairs(favourites) do
+    if not table.find(shown, key) then table.insert(shown, key) end
+  end
+  for _, key in ipairs(shown) do
     local kind, rest = string.match(key, "^(%a+):(.+)$")
-    if kind == "server" then
+    if not R.isFavourite(favourites, key) then
+      table.insert(rows, ui.row({ key = "fav-" .. key, align = "center", gap = 4 }, {
+        labelNode(tr("favourites.removed", { name = cityNames[rest or ""] or countryNames[rest or ""] or string.upper(rest or key) }), 12, "on_surface_variant", { flexGrow = 1 }),
+        smallButton(tr("actions.undo"), "arrow-back-up", "outline", function() toggleFavourite(key) end, true, nil, "undo-fav-" .. key),
+      }))
+    elseif kind == "server" then
       local r = byHost[rest]
       if r then
         table.insert(rows, serverRow(r, 0))
@@ -891,7 +909,7 @@ render = function()
       selected = id == view,
       controlSize = "sm",
       flexGrow = 1,
-      onClick = function() view = id; render() end,
+      onClick = function() view = id; favSnap = nil; render() end,
     }))
   end
 
@@ -926,6 +944,7 @@ function onOpen(context)
   if dataDir == nil then dataDir = (noctalia.pluginDataDir()) end
   message = nil
   if table.find(VIEWS, context) then view = context end
+  favSnap = nil
   render()
   reload(not loadedOnce)
 end
