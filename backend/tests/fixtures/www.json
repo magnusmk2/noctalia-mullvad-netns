@@ -1,0 +1,602 @@
+[
+ {
+  "active": true,
+  "city_code": "sto",
+  "city_name": "Stockholm",
+  "country_code": "se",
+  "country_name": "Sweden",
+  "daita": false,
+  "hostname": "se-sto-wg-001",
+  "multihop_port": 3001
+ },
+ {
+  "active": true,
+  "city_code": "sto",
+  "city_name": "Stockholm",
+  "country_code": "se",
+  "country_name": "Sweden",
+  "daita": true,
+  "hostname": "se-sto-wg-002",
+  "multihop_port": 3002
+ },
+ {
+  "active": true,
+  "city_code": "sto",
+  "city_name": "Stockholm",
+  "country_code": "se",
+  "country_name": "Sweden",
+  "daita": false,
+  "hostname": "se-sto-wg-003",
+  "multihop_port": 3003
+ },
+ {
+  "active": true,
+  "city_code": "sto",
+  "city_name": "Stockholm",
+  "country_code": "se",
+  "country_name": "Sweden",
+  "daita": true,
+  "hostname": "se-sto-wg-004",
+  "multihop_port": 0
+ },
+ {
+  "active": true,
+  "city_code": "sto",
+  "city_name": "Stockholm",
+  "country_code": "se",
+  "country_name": "Sweden",
+  "daita": false,
+  "hostname": "se-sto-wg-005",
+  "multihop_port": 3005
+ },
+ {
+  "active": true,
+  "city_code": "sto",
+  "city_name": "Stockholm",
+  "country_code": "se",
+  "country_name": "Sweden",
+  "daita": true,
+  "hostname": "se-sto-wg-006",
+  "multihop_port": 3006
+ },
+ {
+  "active": false,
+  "city_code": "sto",
+  "city_name": "Stockholm",
+  "country_code": "se",
+  "country_name": "Sweden",
+  "daita": false,
+  "hostname": "se-sto-wg-007",
+  "multihop_port": 3007
+ },
+ {
+  "active": true,
+  "city_code": "sto",
+  "city_name": "Stockholm",
+  "country_code": "se",
+  "country_name": "Sweden",
+  "daita": true,
+  "hostname": "se-sto-wg-008",
+  "multihop_port": 0
+ },
+ {
+  "active": true,
+  "city_code": "sto",
+  "city_name": "Stockholm",
+  "country_code": "se",
+  "country_name": "Sweden",
+  "daita": false,
+  "hostname": "se-sto-wg-009",
+  "multihop_port": 3009
+ },
+ {
+  "active": true,
+  "city_code": "sto",
+  "city_name": "Stockholm",
+  "country_code": "se",
+  "country_name": "Sweden",
+  "daita": true,
+  "hostname": "se-sto-wg-010",
+  "multihop_port": 3010
+ },
+ {
+  "active": true,
+  "city_code": "sto",
+  "city_name": "Stockholm",
+  "country_code": "se",
+  "country_name": "Sweden",
+  "daita": false,
+  "hostname": "se-sto-wg-011",
+  "multihop_port": 3011
+ },
+ {
+  "active": true,
+  "city_code": "sto",
+  "city_name": "Stockholm",
+  "country_code": "se",
+  "country_name": "Sweden",
+  "daita": true,
+  "hostname": "se-sto-wg-012",
+  "multihop_port": 0
+ },
+ {
+  "active": true,
+  "city_code": "sto",
+  "city_name": "Stockholm",
+  "country_code": "se",
+  "country_name": "Sweden",
+  "daita": false,
+  "hostname": "se-sto-wg-013",
+  "multihop_port": 3013
+ },
+ {
+  "active": false,
+  "city_code": "sto",
+  "city_name": "Stockholm",
+  "country_code": "se",
+  "country_name": "Sweden",
+  "daita": true,
+  "hostname": "se-sto-wg-014",
+  "multihop_port": 3014
+ },
+ {
+  "active": true,
+  "city_code": "got",
+  "city_name": "Gothenburg",
+  "country_code": "se",
+  "country_name": "Sweden",
+  "daita": false,
+  "hostname": "se-got-wg-001",
+  "multihop_port": 3015
+ },
+ {
+  "active": true,
+  "city_code": "got",
+  "city_name": "Gothenburg",
+  "country_code": "se",
+  "country_name": "Sweden",
+  "daita": true,
+  "hostname": "se-got-wg-002",
+  "multihop_port": 3016
+ },
+ {
+  "active": true,
+  "city_code": "got",
+  "city_name": "Gothenburg",
+  "country_code": "se",
+  "country_name": "Sweden",
+  "daita": false,
+  "hostname": "se-got-wg-003",
+  "multihop_port": 3017
+ },
+ {
+  "active": true,
+  "city_code": "got",
+  "city_name": "Gothenburg",
+  "country_code": "se",
+  "country_name": "Sweden",
+  "daita": true,
+  "hostname": "se-got-wg-004",
+  "multihop_port": 0
+ },
+ {
+  "active": true,
+  "city_code": "got",
+  "city_name": "Gothenburg",
+  "country_code": "se",
+  "country_name": "Sweden",
+  "daita": false,
+  "hostname": "se-got-wg-005",
+  "multihop_port": 3019
+ },
+ {
+  "active": true,
+  "city_code": "got",
+  "city_name": "Gothenburg",
+  "country_code": "se",
+  "country_name": "Sweden",
+  "daita": true,
+  "hostname": "se-got-wg-006",
+  "multihop_port": 3020
+ },
+ {
+  "active": true,
+  "city_code": "ams",
+  "city_name": "Amsterdam",
+  "country_code": "nl",
+  "country_name": "Netherlands",
+  "daita": false,
+  "hostname": "nl-ams-wg-001",
+  "multihop_port": 3021
+ },
+ {
+  "active": true,
+  "city_code": "ams",
+  "city_name": "Amsterdam",
+  "country_code": "nl",
+  "country_name": "Netherlands",
+  "daita": true,
+  "hostname": "nl-ams-wg-002",
+  "multihop_port": 3022
+ },
+ {
+  "active": true,
+  "city_code": "ams",
+  "city_name": "Amsterdam",
+  "country_code": "nl",
+  "country_name": "Netherlands",
+  "daita": false,
+  "hostname": "nl-ams-wg-003",
+  "multihop_port": 3023
+ },
+ {
+  "active": true,
+  "city_code": "ams",
+  "city_name": "Amsterdam",
+  "country_code": "nl",
+  "country_name": "Netherlands",
+  "daita": true,
+  "hostname": "nl-ams-wg-004",
+  "multihop_port": 0
+ },
+ {
+  "active": true,
+  "city_code": "ams",
+  "city_name": "Amsterdam",
+  "country_code": "nl",
+  "country_name": "Netherlands",
+  "daita": false,
+  "hostname": "nl-ams-wg-005",
+  "multihop_port": 3025
+ },
+ {
+  "active": true,
+  "city_code": "ams",
+  "city_name": "Amsterdam",
+  "country_code": "nl",
+  "country_name": "Netherlands",
+  "daita": true,
+  "hostname": "nl-ams-wg-006",
+  "multihop_port": 3026
+ },
+ {
+  "active": false,
+  "city_code": "ams",
+  "city_name": "Amsterdam",
+  "country_code": "nl",
+  "country_name": "Netherlands",
+  "daita": false,
+  "hostname": "nl-ams-wg-007",
+  "multihop_port": 3027
+ },
+ {
+  "active": true,
+  "city_code": "ams",
+  "city_name": "Amsterdam",
+  "country_code": "nl",
+  "country_name": "Netherlands",
+  "daita": true,
+  "hostname": "nl-ams-wg-008",
+  "multihop_port": 0
+ },
+ {
+  "active": true,
+  "city_code": "ams",
+  "city_name": "Amsterdam",
+  "country_code": "nl",
+  "country_name": "Netherlands",
+  "daita": false,
+  "hostname": "nl-ams-wg-009",
+  "multihop_port": 3029
+ },
+ {
+  "active": true,
+  "city_code": "ams",
+  "city_name": "Amsterdam",
+  "country_code": "nl",
+  "country_name": "Netherlands",
+  "daita": true,
+  "hostname": "nl-ams-wg-010",
+  "multihop_port": 3030
+ },
+ {
+  "active": true,
+  "city_code": "ams",
+  "city_name": "Amsterdam",
+  "country_code": "nl",
+  "country_name": "Netherlands",
+  "daita": false,
+  "hostname": "nl-ams-wg-011",
+  "multihop_port": 3031
+ },
+ {
+  "active": true,
+  "city_code": "ams",
+  "city_name": "Amsterdam",
+  "country_code": "nl",
+  "country_name": "Netherlands",
+  "daita": true,
+  "hostname": "nl-ams-wg-012",
+  "multihop_port": 0
+ },
+ {
+  "active": true,
+  "city_code": "ams",
+  "city_name": "Amsterdam",
+  "country_code": "nl",
+  "country_name": "Netherlands",
+  "daita": false,
+  "hostname": "nl-ams-wg-013",
+  "multihop_port": 3033
+ },
+ {
+  "active": false,
+  "city_code": "ams",
+  "city_name": "Amsterdam",
+  "country_code": "nl",
+  "country_name": "Netherlands",
+  "daita": true,
+  "hostname": "nl-ams-wg-014",
+  "multihop_port": 3034
+ },
+ {
+  "active": true,
+  "city_code": "ams",
+  "city_name": "Amsterdam",
+  "country_code": "nl",
+  "country_name": "Netherlands",
+  "daita": false,
+  "hostname": "nl-ams-wg-015",
+  "multihop_port": 3035
+ },
+ {
+  "active": true,
+  "city_code": "ams",
+  "city_name": "Amsterdam",
+  "country_code": "nl",
+  "country_name": "Netherlands",
+  "daita": true,
+  "hostname": "nl-ams-wg-016",
+  "multihop_port": 0
+ },
+ {
+  "active": true,
+  "city_code": "rtm",
+  "city_name": "Rotterdam",
+  "country_code": "nl",
+  "country_name": "Netherlands",
+  "daita": false,
+  "hostname": "nl-rtm-wg-001",
+  "multihop_port": 3037
+ },
+ {
+  "active": true,
+  "city_code": "rtm",
+  "city_name": "Rotterdam",
+  "country_code": "nl",
+  "country_name": "Netherlands",
+  "daita": true,
+  "hostname": "nl-rtm-wg-002",
+  "multihop_port": 3038
+ },
+ {
+  "active": true,
+  "city_code": "rtm",
+  "city_name": "Rotterdam",
+  "country_code": "nl",
+  "country_name": "Netherlands",
+  "daita": false,
+  "hostname": "nl-rtm-wg-003",
+  "multihop_port": 3039
+ },
+ {
+  "active": true,
+  "city_code": "rtm",
+  "city_name": "Rotterdam",
+  "country_code": "nl",
+  "country_name": "Netherlands",
+  "daita": true,
+  "hostname": "nl-rtm-wg-004",
+  "multihop_port": 0
+ },
+ {
+  "active": true,
+  "city_code": "dub",
+  "city_name": "Dublin",
+  "country_code": "ie",
+  "country_name": "Ireland",
+  "daita": false,
+  "hostname": "ie-dub-wg-001",
+  "multihop_port": 3041
+ },
+ {
+  "active": true,
+  "city_code": "dub",
+  "city_name": "Dublin",
+  "country_code": "ie",
+  "country_name": "Ireland",
+  "daita": true,
+  "hostname": "ie-dub-wg-002",
+  "multihop_port": 3042
+ },
+ {
+  "active": true,
+  "city_code": "dub",
+  "city_name": "Dublin",
+  "country_code": "ie",
+  "country_name": "Ireland",
+  "daita": false,
+  "hostname": "ie-dub-wg-003",
+  "multihop_port": 3043
+ },
+ {
+  "active": true,
+  "city_code": "dub",
+  "city_name": "Dublin",
+  "country_code": "ie",
+  "country_name": "Ireland",
+  "daita": true,
+  "hostname": "ie-dub-wg-004",
+  "multihop_port": 0
+ },
+ {
+  "active": true,
+  "city_code": "dub",
+  "city_name": "Dublin",
+  "country_code": "ie",
+  "country_name": "Ireland",
+  "daita": false,
+  "hostname": "ie-dub-wg-005",
+  "multihop_port": 3045
+ },
+ {
+  "active": true,
+  "city_code": "dub",
+  "city_name": "Dublin",
+  "country_code": "ie",
+  "country_name": "Ireland",
+  "daita": true,
+  "hostname": "ie-dub-wg-006",
+  "multihop_port": 3046
+ },
+ {
+  "active": false,
+  "city_code": "dub",
+  "city_name": "Dublin",
+  "country_code": "ie",
+  "country_name": "Ireland",
+  "daita": false,
+  "hostname": "ie-dub-wg-007",
+  "multihop_port": 3047
+ },
+ {
+  "active": true,
+  "city_code": "dub",
+  "city_name": "Dublin",
+  "country_code": "ie",
+  "country_name": "Ireland",
+  "daita": true,
+  "hostname": "ie-dub-wg-008",
+  "multihop_port": 0
+ },
+ {
+  "active": true,
+  "city_code": "dub",
+  "city_name": "Dublin",
+  "country_code": "ie",
+  "country_name": "Ireland",
+  "daita": false,
+  "hostname": "ie-dub-wg-009",
+  "multihop_port": 3049
+ },
+ {
+  "active": true,
+  "city_code": "dub",
+  "city_name": "Dublin",
+  "country_code": "ie",
+  "country_name": "Ireland",
+  "daita": true,
+  "hostname": "ie-dub-wg-010",
+  "multihop_port": 3050
+ },
+ {
+  "active": true,
+  "city_code": "dub",
+  "city_name": "Dublin",
+  "country_code": "ie",
+  "country_name": "Ireland",
+  "daita": false,
+  "hostname": "ie-dub-wg-011",
+  "multihop_port": 3051
+ },
+ {
+  "active": true,
+  "city_code": "dub",
+  "city_name": "Dublin",
+  "country_code": "ie",
+  "country_name": "Ireland",
+  "daita": true,
+  "hostname": "ie-dub-wg-012",
+  "multihop_port": 0
+ },
+ {
+  "active": true,
+  "city_code": "dub",
+  "city_name": "Dublin",
+  "country_code": "ie",
+  "country_name": "Ireland",
+  "daita": false,
+  "hostname": "ie-dub-wg-013",
+  "multihop_port": 3053
+ },
+ {
+  "active": false,
+  "city_code": "dub",
+  "city_name": "Dublin",
+  "country_code": "ie",
+  "country_name": "Ireland",
+  "daita": true,
+  "hostname": "ie-dub-wg-014",
+  "multihop_port": 3054
+ },
+ {
+  "active": true,
+  "city_code": "dub",
+  "city_name": "Dublin",
+  "country_code": "ie",
+  "country_name": "Ireland",
+  "daita": false,
+  "hostname": "ie-dub-wg-015",
+  "multihop_port": 3055
+ },
+ {
+  "active": true,
+  "city_code": "dub",
+  "city_name": "Dublin",
+  "country_code": "ie",
+  "country_name": "Ireland",
+  "daita": true,
+  "hostname": "ie-dub-wg-016",
+  "multihop_port": 0
+ },
+ {
+  "active": true,
+  "city_code": "dub",
+  "city_name": "Dublin",
+  "country_code": "ie",
+  "country_name": "Ireland",
+  "daita": false,
+  "hostname": "ie-dub-wg-017",
+  "multihop_port": 3057
+ },
+ {
+  "active": true,
+  "city_code": "dub",
+  "city_name": "Dublin",
+  "country_code": "ie",
+  "country_name": "Ireland",
+  "daita": true,
+  "hostname": "ie-dub-wg-018",
+  "multihop_port": 3058
+ },
+ {
+  "active": true,
+  "city_code": "dub",
+  "city_name": "Dublin",
+  "country_code": "ie",
+  "country_name": "Ireland",
+  "daita": false,
+  "hostname": "ie-dub-wg-019",
+  "multihop_port": 3059
+ },
+ {
+  "active": true,
+  "city_code": "dub",
+  "city_name": "Dublin",
+  "country_code": "ie",
+  "country_name": "Ireland",
+  "daita": true,
+  "hostname": "ie-dub-wg-020",
+  "multihop_port": 0
+ }
+]
