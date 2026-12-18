@@ -124,7 +124,7 @@ notify_user() {
     failover*) ;;
     *)
       stamp=${RUN}/notification-state
-      previous=$(cat "$stamp" 2>/dev/null || true)
+      previous=$(rd "$stamp")
       if [[ $key == connected ]]; then
         state=connected
       else
@@ -152,16 +152,25 @@ need_root() {
   [[ ${EUID} -eq 0 ]] || die "must run as root"
 }
 
+# Interfaces carrying a route to the LAN, in route-table order. Ethernet can
+# arrive after Wi-Fi, so callers must not assume a single one.
 lan_ifs() {
   ip -4 route show "$LAN" | awk '{
-    for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); break }
-  }' | sort -u
+    for (i = 1; i <= NF; i++) if ($i == "dev" && !seen[$(i + 1)]++) print $(i + 1)
+  }'
 }
 
 lan_if() {
-  ip -4 route show "$LAN" | awk '{
-    for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit }
-  }'
+  lan_ifs | sed -n 1p
+}
+
+# Print a file's contents, or a default (empty unless given) when it is unreadable.
+rd() {
+  cat -- "$1" 2>/dev/null || printf '%s' "${2-}"
+}
+
+has_default_route() {
+  [[ -n $(ip -4 route show default) ]]
 }
 
 have_ns() {
@@ -328,7 +337,7 @@ conf_for() {
 
 load_active() {
   local line v
-  ACTIVE=$(cat "$ACTIVE_NAME" 2>/dev/null || true)
+  ACTIVE=$(rd "$ACTIVE_NAME")
   if [[ -z $ACTIVE && -L $CONF ]]; then
     ACTIVE=$(basename "$(readlink "$CONF")" .conf)
   fi
@@ -574,7 +583,7 @@ incident_probe_ok() {
   incident_open || return 0
   local since now
   now=$(mono)
-  since=$(cat "${RUN}/failover.ok_since" 2>/dev/null || true)
+  since=$(rd "${RUN}/failover.ok_since")
   if [[ ! $since =~ ^[0-9]+$ ]] || (( since > now )); then
     printf '%s\n' "$now" >"${RUN}/failover.ok_since"
     return 0
@@ -607,7 +616,7 @@ hour_count() {
 # the gateway answers a ping from the host (outside the namespace).
 uplink_ok() {
   local gw ep
-  ip -4 route show default | grep -q . || return 1
+  has_default_route || return 1
   ep=$(ip netns exec "$NS" wg show "$WG_IF" endpoints 2>/dev/null | awk 'NR == 1 { sub(/:[0-9]+$/, "", $2); print $2 }')
   if [[ $ep =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] && ping -c1 -W1 -n -- "$ep" >/dev/null 2>&1; then
     return 0
@@ -622,7 +631,7 @@ uplink_ok() {
 # default route always suppresses). uplink.down holds the uptime it began at.
 uplink_down_mark() {
   local since
-  since=$(cat "${RUN}/uplink.down" 2>/dev/null || true)
+  since=$(rd "${RUN}/uplink.down")
   if [[ ! $since =~ ^[0-9]+$ ]] || (( since > $(mono) )); then
     mono >"${RUN}/uplink.down"
   fi
@@ -630,8 +639,8 @@ uplink_down_mark() {
 
 uplink_down_expired() {
   local since
-  ip -4 route show default | grep -q . || return 1
-  since=$(cat "${RUN}/uplink.down" 2>/dev/null || true)
+  has_default_route || return 1
+  since=$(rd "${RUN}/uplink.down")
   [[ $since =~ ^[0-9]+$ ]] || return 1
   (( $(mono) - since >= UPLINK_GRACE ))
 }
@@ -641,7 +650,7 @@ failover_note() {
     printf '%s\n' "$1" >"${RUN}/failover.note"
     chmod 644 "${RUN}/failover.note"
   else
-    cat "${RUN}/failover.note" 2>/dev/null || true
+    rd "${RUN}/failover.note"
   fi
 }
 
@@ -663,7 +672,7 @@ maybe_failover() {
   fi
   from=$ACTIVE
   grep -qxF "$from" "${RUN}/failover.tried" 2>/dev/null || printf '%s\n' "$from" >>"${RUN}/failover.tried"
-  count=$(cat "${RUN}/failover.count" 2>/dev/null || echo 0)
+  count=$(rd "${RUN}/failover.count" 0)
   [[ $count =~ ^[0-9]+$ ]] || count=0
   if (( count >= MAX_FAILOVERS )); then
     if [[ ! -e ${RUN}/failover.limit ]]; then
@@ -758,7 +767,7 @@ write_status() {
     if [[ -n ${hs:-} && $hs != 0 ]]; then
       age=$((now - hs))
     fi
-    wait_from=$(cat "$RUN/wait_from" 2>/dev/null || echo 0)
+    wait_from=$(rd "$RUN/wait_from" 0)
     [[ $wait_from =~ ^[0-9]+$ ]] || wait_from=0
     mnow=$(mono)
     if probe_mullvad; then
@@ -907,8 +916,8 @@ up() {
   # Ethernet and Wi-Fi can both carry the LAN and ethernet may come up after
   # this runs, so NAT on any egress and open forwarding on every LAN uplink.
   local lan_dev
-  for lan_dev in $(lan_ifs) enp7s0 wlan0; do
-    [[ -d /proc/sys/net/ipv4/conf/$lan_dev ]] && sysctl -qw "net.ipv4.conf.${lan_dev}.forwarding=1"
+  for lan_dev in $(lan_ifs); do
+    sysctl -qw "net.ipv4.conf.${lan_dev}.forwarding=1"
   done
 
   install_host_firewall "$iface"

@@ -366,8 +366,6 @@ end
 
 -- ── Small view helpers ───────────────────────────────────────────────────────
 
-local function has(hay, needle) return string.find(string.lower(hay), needle, 1, true) ~= nil end
-
 local function fmtAge(seconds)
   if seconds < 60 then return tr("age.seconds", { n = seconds }) end
   if seconds < 3600 then return tr("age.minutes", { n = math.floor(seconds / 60) }) end
