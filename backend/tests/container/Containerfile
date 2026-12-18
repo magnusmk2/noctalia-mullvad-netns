@@ -1,0 +1,13 @@
+# Test image for the backend. BASE defaults to Arch Linux; run.sh falls back to
+# a local Arch-derived image plus packages from ./pkgs when the registry is
+# unreachable (pacman -U, no network needed).
+ARG BASE=docker.io/archlinux:latest
+FROM ${BASE}
+COPY pkgs/ /tmp/pkgs/
+RUN if ls /tmp/pkgs/*.pkg.tar.zst >/dev/null 2>&1; then \
+        pacman -U --noconfirm --needed /tmp/pkgs/*.pkg.tar.zst; \
+    else \
+        pacman -Sy --noconfirm --needed iproute2 wireguard-tools nftables curl python bind sudo util-linux shadow; \
+    fi; \
+    rm -rf /tmp/pkgs /var/cache/pacman/pkg/*; \
+    for c in ip wg wg-quick nft curl python3 sudo visudo runuser flock useradd; do command -v $c >/dev/null || { echo "missing $c" >&2; exit 1; }; done

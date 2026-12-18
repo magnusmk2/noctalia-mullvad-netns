@@ -1,0 +1,151 @@
+{
+  "title": "Mullvad",
+  "search": "Search country, city or server",
+  "no_match": "Nothing matches.",
+  "tabs": {
+    "locations": "Locations",
+    "favourites": "Favourites",
+    "settings": "Settings"
+  },
+  "actions": {
+    "close": "Close",
+    "undo": "Undo",
+    "connect": "Connect",
+    "disconnect": "Disconnect",
+    "reconnect": "Reconnect",
+    "check": "Check",
+    "connect_short": "Connect",
+    "star": "Add to favourites",
+    "unstar": "Remove from favourites",
+    "measure": "Measure latency",
+    "measure_text": "Measure latency",
+    "fastest": "Connect to the fastest measured server",
+    "fastest_need": "Measure latency first",
+    "apply": "Apply",
+    "connect_multihop": "Connect multihop",
+    "single_hop": "Back to single hop",
+    "refresh": "Refresh",
+    "run_check": "Run check"
+  },
+  "card": {
+    "not_connected": "Not connected",
+    "no_location": "No server",
+    "multihop": "Multihop: {entry} to {exit}",
+    "exit_ip": "Exit IP {ip}",
+    "no_ip": "unknown",
+    "handshake": "handshake {age} ago",
+    "no_handshake": "no handshake"
+  },
+  "health": {
+    "yes": "Healthy",
+    "waiting": "Checking",
+    "no": "Not passing traffic"
+  },
+  "age": {
+    "seconds": "{n} s",
+    "minutes": "{n} min",
+    "hours": "{n} h",
+    "days": "{n} d"
+  },
+  "badge": {
+    "owned": "owned",
+    "daita": "DAITA",
+    "inactive": "inactive"
+  },
+  "latency": {
+    "ms": "{ms} ms",
+    "timeout": "timeout"
+  },
+  "filters": {
+    "owned_only": "Owned servers only",
+    "show_inactive": "Show inactive servers",
+    "provider": "Provider",
+    "all_providers": "All providers"
+  },
+  "locations": {
+    "loading": "Loading the relay list...",
+    "empty": "No relay list yet. Open Settings and press Refresh.",
+    "unreadable": "The relay list could not be read. Open Settings and press Refresh."
+  },
+  "favourites": {
+    "title": "Favourites",
+    "empty": "Star a country, city or server in Locations to keep it here.",
+    "gone": "no longer in the relay list",
+    "removed": "{name}: removed from favourites",
+    "city": "City",
+    "country": "Country",
+    "recent": "Recent",
+    "recent_empty": "Servers you connect to appear here."
+  },
+  "settings": {
+    "dns": "DNS",
+    "failover": "Failover",
+    "failover_on": "Switch when the tunnel fails",
+    "scope_city": "Same city",
+    "scope_country": "Same country",
+    "multihop": "Multihop",
+    "pick_search": "Search servers",
+    "entry": "Entry: {name}",
+    "exit": "Exit: {name}",
+    "exit_current": "{name} (current)",
+    "exit_none": "none",
+    "not_chosen": "not chosen",
+    "relays": "Relay list",
+    "relay_age": "Fetched {age} ago, {count} servers",
+    "relay_none": "Not loaded",
+    "diagnostics": "Diagnostics",
+    "opaque_background": {
+      "label": "Opaque background",
+      "description": "Draw the panel on a solid surface instead of letting the translucent panel show through."
+    }
+  },
+  "dns": {
+    "adguard": "AdGuard",
+    "mullvad": "Mullvad",
+    "block": "Blocking",
+    "flag_ads": "Ads",
+    "flag_trackers": "Trackers",
+    "flag_malware": "Malware",
+    "flag_adult": "Adult content",
+    "flag_gambling": "Gambling",
+    "flag_social": "Social media"
+  },
+  "msg": {
+    "connected": "Connected to {name}",
+    "multihop": "Multihop {entry} to {exit}",
+    "single_hop": "Back on a single hop",
+    "saved": "Saved",
+    "check_ok": "Check finished \u2014 see Diagnostics",
+    "relays_refreshed": "Relay list refreshed"
+  },
+  "error": {
+    "title": "Mullvad",
+    "invalid": "Refused: not a valid command",
+    "exit_code": "Command failed with exit code {code}",
+    "not_started": "Could not start the command",
+    "no_data_dir": "No data directory: favourites cannot be saved",
+    "save_failed": "Could not save: {error}"
+  },
+  "widget": {
+    "tooltip": "Mullvad namespace"
+  },
+  "tooltip": {
+    "server": "Server",
+    "city": "City",
+    "exit_ip": "Exit IP",
+    "health": "Health",
+    "handshake": "Handshake",
+    "dns": "DNS",
+    "failover": "Failover",
+    "focused": "Focused Chrome",
+    "on_vpn": "Windows on VPN",
+    "off_vpn": "Windows off VPN",
+    "click": "Click",
+    "click_hint": "open the panel",
+    "scroll": "Scroll",
+    "scroll_hint": "next or previous favourite server",
+    "none": "none",
+    "no_handshake": "no handshake",
+    "seconds_ago": "{n} s ago"
+  }
+}

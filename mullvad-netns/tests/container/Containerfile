@@ -1,0 +1,7 @@
+FROM docker.io/cachyos/cachyos:latest
+RUN pacman -Syu --noconfirm --needed noctalia sway grim noto-fonts luau python python-pywayland wlr-protocols wtype dbus systemd && pacman -Rdd --noconfirm dbus-broker-units && pacman -S --noconfirm dbus-daemon-units && pacman -Scc --noconfirm
+RUN systemctl mask systemd-firstboot.service systemd-homed.service systemd-resolved.service systemd-resolved-monitor.socket systemd-resolved-varlink.socket \
+ && useradd -m -u 1000 tester && mkdir -p /var/lib/systemd/linger && touch /var/lib/systemd/linger/tester
+STOPSIGNAL SIGRTMIN+3
+CMD ["/usr/lib/systemd/systemd"]
+RUN mkdir -p /opt/vp && python -m pywayland.scanner -i /usr/share/wayland/wayland.xml /usr/share/wlr-protocols/unstable/wlr-virtual-pointer-unstable-v1.xml -o /opt/vp/protocols && touch /opt/vp/protocols/__init__.py

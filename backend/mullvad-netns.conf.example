@@ -1,0 +1,23 @@
+# /etc/mullvad-netns.conf -- site values for mullvad-netns.
+#
+# Sourced by the root script, so it must be owned by root and not writable by
+# group or others (the script refuses to run otherwise). Plain KEY=value only.
+
+# LAN reachable from the namespace (CIDR). Everything else leaves only via WireGuard.
+LAN=192.0.2.0/24
+
+# DNS server on that LAN, used when `set dns adguard` is selected (the default).
+LAN_DNS=192.0.2.53
+
+# Local user that receives desktop notifications (needs a running session bus).
+NOTIFY_USER=alice
+
+# Optional overrides; the defaults below are used when a key is absent.
+#NS=mullvad
+#WG_IF=mvpn0
+#VETH_HOST=mvpn-h
+#VETH_NS=mvpn-n
+#VETH_NET=10.200.200.0/30
+#VETH_HOST_IP=10.200.200.1/30
+#VETH_NS_IP=10.200.200.2/30
+#STABLE_SECS=300   # seconds the tunnel must stay healthy before a failover incident is closed (min 10)

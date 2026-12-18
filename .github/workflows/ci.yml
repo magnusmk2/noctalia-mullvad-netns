@@ -36,15 +36,21 @@ jobs:
       - name: Luau tests
         run: |
           if [ -d mullvad-netns/tests ]; then
-            sudo apt-get install -y --no-install-recommends luau
-            for t in mullvad-netns/tests/*_test.luau; do luau "$t"; done
+            tmp="$(mktemp -d)"
+            curl -fsSL -o "$tmp/luau.zip" \
+              "https://github.com/luau-lang/luau/releases/download/0.749/luau-ubuntu.zip"
+            echo "f568cabf32f3ab69ce164de023cc0a089027092395b03ac66ec7093570f11bc4  $tmp/luau.zip" | sha256sum -c -
+            unzip -q "$tmp/luau.zip" luau luau-analyze -d "$tmp"
+            chmod +x "$tmp/luau" "$tmp/luau-analyze"
+            "$tmp/luau-analyze" mullvad-netns/relays.luau
+            for t in mullvad-netns/tests/*_test.luau; do "$tmp/luau" "$t"; done
           else
             echo "no mullvad-netns/tests yet; skipping"
           fi
       - name: Backend tests
         run: |
           if [ -d backend/tests ]; then
-            python3 -I -m unittest discover backend/tests
+            bash backend/tests/run-unit.sh
           else
             echo "no backend/tests yet; skipping"
           fi

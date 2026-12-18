@@ -1,113 +1,188 @@
-local STATUS = "/run/mullvad-netns/status"
-local INDEX = "/var/lib/mullvad-netns/servers"
+-- Bar widget: shield glyph, colour and short server label for the Mullvad
+-- namespace. Files are read asynchronously; the relay list is read only when
+-- the status file reports a different `relays_fetched`, and parsed a few rows
+-- per tick so no callback exceeds its CPU budget.
 
-local function read_status()
-  local raw = noctalia.readFile(STATUS)
-  local status = { name = "none", label = "off", state = "down", handshake_age = -1 }
-  if not raw then
-    return status
-  end
-  for line in string.gmatch(raw, "[^\n]+") do
-    local key, value = string.match(line, "^([%w_]+)=(.*)$")
-    if key == "handshake_age" then
-      status.handshake_age = tonumber(value) or -1
-    elseif key then
-      status[key] = value
-    end
-  end
-  return status
+local R = require("./relays.luau")
+
+local PANEL_ID = "magnus/mullvad-netns:picker"
+local STATUS_PATH = "/run/mullvad-netns/status"
+local RELAYS_PATH = "/var/lib/mullvad-netns/relays.tsv"
+local SLOW_MS = 2000
+local FAST_MS = 60
+-- A script callback has a tiny CPU budget (about 0.2 ms), so a few rows are parsed per tick.
+local PARSE_ROWS = 20
+
+local status = R.parseStatus(nil)
+local window = R.parseWindow(nil)
+local favouriteHosts = {}
+local FAV_REREAD_POLLS = 15 -- x SLOW_MS = 30 s
+local favPolls = nil
+local favStale = false
+local byHost = {}
+local relaysTried = false
+local triedStamp = nil
+local relayLoading = false
+local parseJob = nil
+local inFlight = 0
+local stalled = 0
+local switching = false
+local dataDir = nil
+
+local function tr(key, subst) return noctalia.tr(key, subst) end
+
+local function windowPath()
+  local runtime = noctalia.getenv("XDG_RUNTIME_DIR") or ""
+  if runtime == "" then return nil end
+  return runtime .. "/mullvad-window"
 end
 
-local function read_window()
-  local runtime = noctalia.getenv("XDG_RUNTIME_DIR") or ""
-  local raw = runtime ~= "" and noctalia.readFile(runtime .. "/mullvad-window") or nil
-  local window = { focused = "na", leaks = "0", direct = "0", vpn = "0" }
-  if not raw then
-    return window
-  end
-  for line in string.gmatch(raw, "[^\n]+") do
-    local key, value = string.match(line, "^([%w_]+)=(.*)$")
-    if key then
-      window[key] = value
-    end
-  end
-  return window
+local function placeText()
+  local relay = byHost[status.exit or status.name or ""]
+  if relay then return relay.city .. ", " .. relay.country end
+  local parts = {}
+  if status.city and status.city ~= "" then table.insert(parts, status.city) end
+  if status.country and status.country ~= "" then table.insert(parts, status.country) end
+  return table.concat(parts, ", ")
 end
 
 local function paint()
-  local status = read_status()
-  local window = read_window()
-  local tunnel_ok = status.healthy == "yes"
-  local checking = status.healthy == "waiting"
-  local text = status.label or "off"
-  local color = tunnel_ok and "primary" or (checking and "secondary" or "error")
-  local glyph = tunnel_ok and "shield" or "shield-off"
-  if window.leaks ~= "0" or window.focused == "leak" then
-    text = "OFF"
-    color = "error"
-    glyph = "shield-off"
-  elseif window.focused == "direct" then
-    text = "direct"
-    color = "secondary"
-    glyph = "shield-off"
-  elseif window.focused == "vpn" and tunnel_ok then
-    text = status.label or "VPN"
-    color = "primary"
-    glyph = "shield"
-  end
-  barWidget.setGlyph(glyph)
-  barWidget.setText(text)
-  barWidget.setColor(color, "script")
-  barWidget.setGlyphColor(color, "script")
-  local age = status.handshake_age
-  local age_text = age < 0 and "no handshake" or (tostring(age) .. "s ago")
-  barWidget.setTooltip({
-    { "Server", status.name or "none" },
-    { "Connectivity", status.reason or status.state or "down" },
-    { "Handshake", age_text },
-    { "Focused Chrome", window.focused or "none" },
-    { "Windows on VPN", window.vpn or "0" },
-    { "Windows off VPN", window.leaks or "0" },
-    { "Border", "blue = this window is on Mullvad; red = it is not" },
-    { "Click", "choose a server" },
-    { "Scroll", "cycle servers" },
-  })
+  local label = R.shortLabel(status, byHost)
+  local view = R.healthView(status, window, label)
+  barWidget.setGlyph(view.glyph)
+  barWidget.setText(view.text)
+  barWidget.setColor(view.color, "script")
+  barWidget.setGlyphColor(view.color, "script")
+
+  local healthKey = if status.healthy == "yes" then "yes" elseif status.healthy == "waiting" then "waiting" else "no"
+  local handshake = if status.handshake_age < 0 then tr("tooltip.no_handshake") else tr("tooltip.seconds_ago", { n = status.handshake_age })
+  local server = status.name or tr("tooltip.none")
+  if status.mode == "multihop" then server = (status.entry or "?") .. " \u{2192} " .. (status.exit or status.name or "?") end
+  local rows = {
+    { key = tr("tooltip.server"), value = server },
+    { key = tr("tooltip.city"), value = placeText() ~= "" and placeText() or tr("tooltip.none") },
+    { key = tr("tooltip.exit_ip"), value = status.exit_ip or tr("tooltip.none") },
+    { key = tr("tooltip.health"), value = tr("health." .. healthKey) .. (status.reason and (" (" .. status.reason .. ")") or "") },
+    { key = tr("tooltip.handshake"), value = handshake },
+    { key = tr("tooltip.dns"), value = status.dns_mode or tr("tooltip.none") },
+    { key = tr("tooltip.failover"), value = (status.failover or "off") .. ((status.failover_note and status.failover_note ~= "") and (" - " .. status.failover_note) or "") },
+    { key = tr("tooltip.focused"), value = window.focused },
+    { key = tr("tooltip.on_vpn"), value = window.vpn },
+    { key = tr("tooltip.off_vpn"), value = window.leaks },
+    { key = tr("tooltip.click"), value = tr("tooltip.click_hint") },
+    { key = tr("tooltip.scroll"), value = tr("tooltip.scroll_hint") },
+  }
+  barWidget.setTooltip(rows)
 end
 
-noctalia.setUpdateInterval(2000)
-paint()
-
-function update()
+local function finishParse()
+  local job = parseJob
+  parseJob = nil
+  relayLoading = false
+  noctalia.setUpdateInterval(SLOW_MS)
+  if job == nil or job.result.error ~= nil then return end
+  byHost = job.byHost
   paint()
 end
 
-function onClick()
-  noctalia.togglePanel("magnus/mullvad-netns:picker")
+local function read(path, onResult)
+  inFlight += 1
+  local function complete(contents)
+    inFlight -= 1
+    onResult(contents)
+  end
+  if not noctalia.readFileAsync(path, complete) then
+    complete((noctalia.readFile(path)))
+  end
 end
 
-local function servers()
-  local raw = noctalia.readFile(INDEX)
-  local list = {}
-  if not raw then
-    return list
-  end
-  for line in string.gmatch(raw, "[^\n]+") do
-    if string.match(line, "^[A-Za-z0-9][A-Za-z0-9._-]*$") then
-      table.insert(list, line)
+local function beginRelayRead()
+  if relayLoading then return end
+  relayLoading = true
+  read(RELAYS_PATH, function(contents)
+    parseJob = R.beginParse(contents)
+    if parseJob.done then
+      finishParse()
+    else
+      noctalia.setUpdateInterval(FAST_MS)
     end
-  end
-  return list
+  end)
 end
 
-function onScroll(axis, steps, startsGesture)
-  if axis ~= "vertical" or not startsGesture then
-    return
+local function poll()
+  if inFlight > 0 then
+    stalled += 1
+    if stalled < 5 then return end
+    inFlight, stalled = 0, 0 -- a lost callback must not freeze the widget
   end
-  local direction = steps > 0 and "next" or "prev"
-  noctalia.runAsync("sudo /usr/local/sbin/mullvad-netns cycle " .. direction, function(result)
-    if result.exitCode ~= 0 then
-      noctalia.notifyError("Mullvad", result.stderr ~= "" and result.stderr or "could not switch server")
+  stalled = 0
+  read(STATUS_PATH, function(contents)
+    status = R.parseStatus(contents)
+    if not relayLoading and (not relaysTried or (status.relays_fetched ~= nil and status.relays_fetched ~= triedStamp)) then
+      relaysTried = true
+      triedStamp = status.relays_fetched
+      beginRelayRead()
     end
     paint()
   end)
+  if favPolls ~= nil then favPolls += 1 end
+  local wp = windowPath()
+  if wp ~= nil then
+    read(wp, function(contents)
+      window = R.parseWindow(contents)
+      paint()
+    end)
+  end
+  -- favourites.txt: once at start, after the panel was toggled, then at most every
+  -- FAV_REREAD_POLLS (no cross-script change signal exists). Own reads stay <= 4 in flight.
+  if dataDir ~= nil and (favPolls == nil or favStale or favPolls >= FAV_REREAD_POLLS) then
+    favPolls, favStale = 0, false
+    read(dataDir .. "/favourites.txt", function(contents)
+      favouriteHosts = R.serversOf(R.deserializeFavourites(contents))
+    end)
+  end
 end
+
+function update()
+  if parseJob ~= nil then
+    if R.stepParse(parseJob, PARSE_ROWS) then finishParse() end
+    return
+  end
+  poll()
+end
+
+function onClick()
+  favStale = true -- the panel may change favourites; re-read on the next poll
+  noctalia.togglePanel(PANEL_ID)
+end
+
+local function fail(detail)
+  noctalia.notifyError(tr("error.title"), detail)
+end
+
+function onScroll(axis, steps, startsGesture)
+  if axis ~= "vertical" or not startsGesture or switching or steps == 0 then return end
+  local dir = if steps > 0 then "next" else "prev"
+  local target = R.cycleHost(favouriteHosts, status.exit or status.name, dir)
+  local argv
+  if target ~= nil then argv = R.argvFor("use", { target }) else argv = R.argvFor("cycle", { dir }) end
+  if argv == nil then return end
+  switching = true
+  local accepted = noctalia.runAsync(argv, function(result)
+    switching = false
+    if result.exitCode ~= 0 then
+      local detail = R.firstLine(result.stderr)
+      fail(detail ~= "" and detail or tr("error.exit_code", { code = result.exitCode }))
+    end
+    poll()
+  end, 30000)
+  if not accepted then
+    switching = false
+    fail(tr("error.not_started"))
+  end
+end
+
+dataDir = (noctalia.pluginDataDir())
+noctalia.setUpdateInterval(SLOW_MS)
+paint()
+poll()

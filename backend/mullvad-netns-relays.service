@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh the Mullvad relay list
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/mullvad-netns relays-refresh
+SyslogIdentifier=mullvad-netns
+Nice=10
