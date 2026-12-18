@@ -152,6 +152,12 @@ need_root() {
   [[ ${EUID} -eq 0 ]] || die "must run as root"
 }
 
+lan_ifs() {
+  ip -4 route show "$LAN" | awk '{
+    for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); break }
+  }' | sort -u
+}
+
 lan_if() {
   ip -4 route show "$LAN" | awk '{
     for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit }
@@ -231,7 +237,7 @@ table inet mullvad_lan {
 
   chain postrouting {
     type nat hook postrouting priority 100; policy accept;
-    iifname "$VETH_HOST" oifname "$iface" ip daddr $LAN masquerade
+    iifname "$VETH_HOST" oifname != "$VETH_HOST" ip daddr $LAN masquerade
   }
 }
 EOF
@@ -898,11 +904,16 @@ up() {
   ip -n "$NS" link set "$VETH_NS" up
   sysctl -qw "net.ipv4.conf.${VETH_HOST}.forwarding=1"
   sysctl -qw "net.ipv4.conf.${VETH_HOST}.rp_filter=2"
-  sysctl -qw "net.ipv4.conf.${iface}.forwarding=1"
+  # Ethernet and Wi-Fi can both carry the LAN and ethernet may come up after
+  # this runs, so NAT on any egress and open forwarding on every LAN uplink.
+  local lan_dev
+  for lan_dev in $(lan_ifs) enp7s0 wlan0; do
+    [[ -d /proc/sys/net/ipv4/conf/$lan_dev ]] && sysctl -qw "net.ipv4.conf.${lan_dev}.forwarding=1"
+  done
 
   install_host_firewall "$iface"
   if command -v ufw >/dev/null && ufw status | grep -q '^Status: active'; then
-    ufw route allow in on "$VETH_HOST" out on "$iface" to "$LAN" comment mullvad-netns-lan || true
+    ufw route allow in on "$VETH_HOST" to "$LAN" comment mullvad-netns-lan || true
   fi
 
   # Birth the WireGuard device in the root namespace so ciphertext uses the uplink.
