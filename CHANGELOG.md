@@ -16,6 +16,7 @@ A redesign of the v1 switcher, which could only use hand-installed configs.
   - Favourites and the last five connections, kept across restarts.
   - On-demand latency with a "fastest" connect.
   - Settings for DNS mode and content blocking, failover and its scope, multihop, relay-list refresh and diagnostics.
+- The connected country (and its city) is pinned to the top of the Locations tree. The order is set when the panel opens, so rows never move under the pointer.
 - Bar widget: server label (`IE→NL` for multihop), health colour, a detailed tooltip, and scroll to cycle favourites or servers in the current city.
 - The relay list is parsed in bounded chunks, so no callback exceeds Noctalia's per-callback CPU budget with the full catalogue.
 - Commands are built only from a whitelist and run as argv, never through a shell.

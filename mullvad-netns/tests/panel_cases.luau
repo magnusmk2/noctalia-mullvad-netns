@@ -388,6 +388,35 @@ do
   __relays.beginParse, __relays.stepParse, __relays.stepTree = origBegin, origStep, origTreeStep
 end
 
+-- The connected location is pinned to the top of the tree when the panel opens,
+-- and stays put while the panel is open (rows must not move under the pointer).
+do
+  local function firstCountry() return (string.split(H.childKeys("tree"), ",")[1]) end
+  local function up(cc, city, host)
+    f[STATUS] = statusText({ "state=up", "name=" .. host, "label=X", "healthy=yes", "handshake_age=12",
+      "mode=single", "country=" .. cc, "city=" .. city, "exit_ip=193.2.2.1", "dns_mode=adguard", "failover=off",
+      "relays_fetched=1796700000" })
+  end
+  up("se", "sto", "se-sto-wg-001")
+  panel.close()
+  reopen("locations")
+  check("pin: connected country first", firstCountry(), "country-se")
+  up("ie", "dub", "ie-dub-wg-001")
+  H.clickKey("cmd-reconnect")
+  H.flush()
+  check("pin: order unchanged while open", firstCountry(), "country-se")
+  panel.close()
+  reopen("locations")
+  check("pin: new country first after reopen", firstCountry(), "country-ie")
+  f[STATUS] = statusText({ "state=down", "name=none", "relays_fetched=1796700000" })
+  panel.close()
+  reopen("locations")
+  check("pin: tree in normal order when down", firstCountry(), "country-al")
+  up("nl", "ams", "nl-ams-wg-001")
+  panel.close()
+  reopen("locations")
+end
+
 -- A reload (after any action) must not restart a parse in progress for the same relays_fetched stamp.
 do
   local begins, fired = 0, false
