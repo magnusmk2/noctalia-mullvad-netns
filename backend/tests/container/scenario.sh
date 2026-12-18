@@ -284,6 +284,8 @@ eq "up exits 0" 0 $?
 check "namespace exists" is_ns_up
 check "ns firewall policy drop" bash -c 'ip netns exec mullvad nft list table inet mullvad_lock | grep -q "policy drop"'
 check "host forward table exists" bash -c 'nft list table inet mullvad_lan | grep -q mvpn-h'
+check "LAN masquerade is not tied to one uplink" bash -c 'nft list chain inet mullvad_lan postrouting | grep -q "oifname != \"mvpn-h\" ip daddr 192.0.2.0/24 masquerade"'
+check "LAN masquerade names no single uplink" bash -c '! nft list chain inet mullvad_lan postrouting | grep -E "oifname \"(lan0|wlan0|enp[0-9a-z]+)\""'
 eq "legacy peer key" "$SERVERPUB" "$(wg_ns peers)"
 eq "legacy endpoint" "203.0.113.9:51820" "$(wg_ns endpoints | awk '{print $2}')"
 eq "interface address" "10.66.1.2/32" "$(ip -n mullvad -4 -o addr show dev mvpn0 | awk '{print $4}')"

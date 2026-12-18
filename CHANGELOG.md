@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Backend
+- Fix: LAN access from the namespace (and so Chrome reaching `*.home` and other LAN hosts) broke when the LAN uplink changed after start-up, for example Wi-Fi first and ethernet later at boot. The masquerade rule was bound to the interface found at start. It now matches any egress other than the veth, still limited to the LAN range. Forwarding is enabled on every LAN uplink and the ufw route rule no longer names an outgoing interface.
+
 ## 2.0.0 - 2026-12-07
 
 A redesign of the v1 switcher, which could only use hand-installed configs.
